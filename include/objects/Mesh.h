@@ -15,7 +15,7 @@
 // vértices devem estar no sentido anti-horário. É isso que define o lado de fora.
 class Mesh : public Object {
 public:
-    // Começa vazia. Enquanto a classe Material não existir, passe nullptr.
+    // Começa vazia. O material não é copiado: guardamos só o endereço.
     Mesh(const Material* material);
 
     // Devolve o índice do novo vértice (0 para o primeiro, 1 para o segundo...).

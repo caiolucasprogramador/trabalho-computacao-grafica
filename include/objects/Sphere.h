@@ -6,7 +6,7 @@
 class Sphere : public Object {
 public:
     // Dá erro (std::invalid_argument) se o raio não for positivo.
-    // Enquanto a classe Material não existir, passe nullptr como material.
+    // O material não é copiado: guardamos só o endereço.
     Sphere(const Vector3& center, float radius, const Material* material);
 
     bool intersect(const Ray& ray, float tMin, float tMax,

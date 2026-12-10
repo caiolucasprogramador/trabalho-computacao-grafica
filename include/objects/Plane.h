@@ -8,7 +8,7 @@ class Plane : public Object {
 public:
     // A normal não precisa ser unitária (o construtor normaliza),
     // mas não pode ser o vetor nulo: nesse caso dá erro (std::invalid_argument).
-    // Enquanto a classe Material não existir, passe nullptr como material.
+    // O material não é copiado: guardamos só o endereço.
     Plane(const Vector3& point, const Vector3& normal, const Material* material);
 
     bool intersect(const Ray& ray, float tMin, float tMax,

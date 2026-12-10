@@ -10,7 +10,7 @@ class Cylinder : public Object {
 public:
     // O eixo não precisa ser unitário (o construtor normaliza), mas não pode
     // ser nulo; altura e raio precisam ser positivos. Senão dá erro
-    // (std::invalid_argument). Enquanto a classe Material não existir, passe nullptr.
+    // (std::invalid_argument). O material não é copiado: guardamos só o endereço.
     Cylinder(const Vector3& baseCenter, const Vector3& axis, float height,
              float radius, const Material* material);
 

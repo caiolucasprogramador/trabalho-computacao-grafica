@@ -1,5 +1,7 @@
 #include "objects/Plane.h"
 
+#include "objects/GeometryHelpers.h"
+
 #include <cmath>
 #include <stdexcept>
 
@@ -12,14 +14,8 @@ Plane::Plane(const Vector3& point, const Vector3& normal, const Material* materi
     material_ = material;
 
     // Para a textura, precisamos de dois eixos perpendiculares que fiquem
-    // "deitados" no plano. Pegamos um vetor auxiliar qualquer que não seja
-    // paralelo à normal e usamos o produto vetorial duas vezes.
-    Vector3 auxiliar(0.0f, 1.0f, 0.0f);
-    if (std::fabs(normal_.y) > 0.9f) {
-        auxiliar = Vector3(1.0f, 0.0f, 0.0f);  // a normal é quase o eixo y
-    }
-    axisU_ = auxiliar.cross(normal_).normalized();
-    axisV_ = normal_.cross(axisU_);
+    // "deitados" no plano (veja GeometryHelpers.cpp).
+    perpendicularAxes(normal_, axisU_, axisV_);
 }
 
 bool Plane::intersect(const Ray& ray, float tMin, float tMax, HitRecord& hit) const {

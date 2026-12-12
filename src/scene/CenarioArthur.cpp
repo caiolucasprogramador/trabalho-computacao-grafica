@@ -4,11 +4,14 @@
 #include "lights/DirectionalLight.h"
 #include "lights/PointLight.h"
 #include "lights/SpotLight.h"
+#include "materials/CheckerTexture.h"
 #include "materials/Material.h"
 #include "objects/Mesh.h"
 #include "scene/ObjImporter.h"
 
+#include <algorithm>
 #include <memory>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -17,11 +20,12 @@ int addVertex(Mesh& mesh, const Vector3& point, float u, float v) {
 }
 
 void addQuad(Mesh& mesh, const Vector3& a, const Vector3& b,
-             const Vector3& c, const Vector3& d) {
+             const Vector3& c, const Vector3& d,
+             float uRepeat = 1.0f, float vRepeat = 1.0f) {
     const int first = addVertex(mesh, a, 0.0f, 0.0f);
-    const int second = addVertex(mesh, b, 0.0f, 1.0f);
-    const int third = addVertex(mesh, c, 1.0f, 1.0f);
-    const int fourth = addVertex(mesh, d, 1.0f, 0.0f);
+    const int second = addVertex(mesh, b, 0.0f, vRepeat);
+    const int third = addVertex(mesh, c, uRepeat, vRepeat);
+    const int fourth = addVertex(mesh, d, uRepeat, 0.0f);
     mesh.addQuad(first, second, third, fourth);
 }
 
@@ -43,9 +47,10 @@ std::unique_ptr<Mesh> makeBox(const Material* material, float xMin, float yMin,
     return box;
 }
 
-std::unique_ptr<Material> makeMaterial(const Color& color) {
-    return std::make_unique<Material>(color * 0.2f, color, Color(0.15f, 0.15f, 0.15f),
-                                      24.0f, nullptr);
+std::unique_ptr<Material> makeMaterial(const Color& color, const Color& specular,
+                                       float shininess, const Texture* texture = nullptr) {
+    return std::make_unique<Material>(color * 0.2f, color, specular,
+                                      shininess, texture);
 }
 
 void addDefaultLights(std::vector<std::unique_ptr<Light>>& lights) {
@@ -58,13 +63,36 @@ void addDefaultLights(std::vector<std::unique_ptr<Light>>& lights) {
     lights.push_back(std::make_unique<DirectionalLight>(
         Vector3(1.0f, 2.0f, 1.0f), Color(0.25f, 0.28f, 0.32f)));
 }
+
+void addLightsForBounds(std::vector<std::unique_ptr<Light>>& lights,
+                        const Vector3& minimum, const Vector3& maximum) {
+    const Vector3 size = maximum - minimum;
+    const Vector3 center = (minimum + maximum) * 0.5f;
+    const float height = std::max(size.y, 1.0f);
+    const Vector3 lightPosition(center.x, maximum.y + height, center.z);
+
+    lights.push_back(std::make_unique<AmbientLight>(Color(0.18f, 0.18f, 0.18f)));
+    lights.push_back(std::make_unique<PointLight>(
+        lightPosition, Color(0.75f, 0.70f, 0.62f)));
+    lights.push_back(std::make_unique<SpotLight>(
+        lightPosition, Vector3(0.0f, -1.0f, 0.0f),
+        0.30f, 0.55f, Color(0.65f, 0.72f, 1.0f)));
+    lights.push_back(std::make_unique<DirectionalLight>(
+        Vector3(1.0f, 2.0f, 1.0f), Color(0.25f, 0.28f, 0.32f)));
+}
 }
 
 CenarioArthur::CenarioArthur() {
-    materials_.push_back(makeMaterial({0.36f, 0.52f, 0.28f}));
-    materials_.push_back(makeMaterial({0.78f, 0.62f, 0.38f}));
-    materials_.push_back(makeMaterial({0.55f, 0.16f, 0.10f}));
-    materials_.push_back(makeMaterial({0.55f, 0.52f, 0.46f}));
+    textures_.push_back(std::make_unique<CheckerTexture>(
+        Color(0.38f, 0.56f, 0.26f), Color(0.23f, 0.38f, 0.16f), 8));
+    materials_.push_back(makeMaterial(
+        {1.0f, 1.0f, 1.0f}, {0.05f, 0.05f, 0.05f}, 8.0f, textures_.back().get()));
+    materials_.push_back(makeMaterial({0.78f, 0.62f, 0.38f},
+                                      {0.08f, 0.08f, 0.08f}, 16.0f));
+    materials_.push_back(makeMaterial({0.55f, 0.16f, 0.10f},
+                                      {0.32f, 0.28f, 0.24f}, 48.0f));
+    materials_.push_back(makeMaterial({0.55f, 0.52f, 0.46f},
+                                      {0.18f, 0.18f, 0.18f}, 12.0f));
 
     const Material* floorMaterial = materials_[0].get();
     const Material* wallMaterial = materials_[1].get();
@@ -73,7 +101,7 @@ CenarioArthur::CenarioArthur() {
 
     auto floor = std::make_unique<Mesh>(floorMaterial);
     addQuad(*floor, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 31.0f},
-            {31.0f, 1.0f, 31.0f}, {31.0f, 1.0f, 1.0f});
+            {31.0f, 1.0f, 31.0f}, {31.0f, 1.0f, 1.0f}, 4.0f, 4.0f);
     objects_.push_back(std::move(floor));
 
     objects_.push_back(makeBox(wallMaterial, 10.0f, 1.0f, 1.0f,
@@ -107,14 +135,14 @@ CenarioArthur::CenarioArthur() {
     addDefaultLights(lights_);
 }
 
-CenarioArthur::CenarioArthur(const std::string& objFilename) {
-    materials_.push_back(makeMaterial({0.72f, 0.72f, 0.72f}));
-    std::vector<std::unique_ptr<Mesh>> meshes =
-        loadObjMeshes(objFilename, materials_.front().get());
-    for (auto& mesh : meshes) {
-        objects_.push_back(std::move(mesh));
+CenarioArthur::CenarioArthur(const std::string& objFilename, float objScale) {
+    ImportedObjScene imported = loadObjScene(objFilename, objScale);
+    textures_ = std::move(imported.textures);
+    materials_ = std::move(imported.materials);
+    for (auto& object : imported.objects) {
+        objects_.push_back(std::move(object));
     }
-    addDefaultLights(lights_);
+    addLightsForBounds(lights_, imported.minimum, imported.maximum);
 }
 
 std::vector<const Object*> CenarioArthur::objectPointers() const {

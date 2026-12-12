@@ -37,6 +37,7 @@ static int lerNumeroDoCabecalho(std::ifstream& arquivo) {
 }
 
 ImageTexture::ImageTexture(const std::string& filename) {
+    filename_ = filename;
     // ios::binary: no Windows, sem isso alguns bytes do P6 seriam trocados.
     std::ifstream arquivo(filename, std::ios::binary);
     if (!arquivo) {

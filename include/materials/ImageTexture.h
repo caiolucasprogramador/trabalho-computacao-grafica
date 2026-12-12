@@ -21,11 +21,13 @@ public:
 
     int width() const { return width_; }
     int height() const { return height_; }
+    const std::string& filename() const { return filename_; }
 
     // Cor do pixel na coluna x e na linha y (linha 0 = topo da imagem).
     Color pixel(int x, int y) const { return pixels_[y * width_ + x]; }
 
 private:
+    std::string filename_;
     int width_;
     int height_;
     // Todos os pixels, uma linha depois da outra, de cima para baixo.

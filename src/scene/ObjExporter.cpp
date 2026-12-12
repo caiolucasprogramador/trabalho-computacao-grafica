@@ -1,5 +1,6 @@
 #include "scene/ObjExporter.h"
 
+#include "materials/ImageTexture.h"
 #include "materials/Material.h"
 #include "objects/Mesh.h"
 #include "scene/CenarioArthur.h"
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -40,7 +42,15 @@ void writeMaterialLibrary(const std::filesystem::path& filename,
                << material.diffuse().b << '\n'
                << "Ks " << material.specular().r << ' ' << material.specular().g << ' '
                << material.specular().b << '\n'
-               << "Ns " << material.shininess() << "\n\n";
+               << "Ns " << material.shininess() << '\n';
+
+        if (const auto* image = dynamic_cast<const ImageTexture*>(material.texture())) {
+            output << "map_Kd " << image->filename() << '\n';
+        } else if (material.texture() != nullptr) {
+            std::cerr << "Aviso: textura procedural nao pode ser exportada como map_Kd "
+                      << "para " << materialName(i) << ".\n";
+        }
+        output << '\n';
     }
 
     if (!output) {
@@ -50,18 +60,20 @@ void writeMaterialLibrary(const std::filesystem::path& filename,
 }
 }
 
-void exportObj(const CenarioArthur& scene, const std::string& filename) {
+void exportObj(const std::vector<const Object*>& objects,
+               const std::string& filename) {
     const std::filesystem::path objPath(filename);
     const std::filesystem::path mtlPath =
         objPath.parent_path() / (objPath.stem().string() + ".mtl");
 
     std::vector<MeshEntry> meshes;
     std::vector<const Material*> materials;
-    for (std::size_t i = 0; i < scene.objects().size(); ++i) {
-        const auto* mesh = dynamic_cast<const Mesh*>(scene.objects()[i].get());
+    for (std::size_t i = 0; i < objects.size(); ++i) {
+        const auto* mesh = dynamic_cast<const Mesh*>(objects[i]);
         if (mesh == nullptr) {
-            throw std::runtime_error("O objeto " + std::to_string(i + 1) +
-                                     " nao e uma malha; nao pode ser exportado para OBJ.");
+            std::cerr << "Aviso: objeto " << i + 1
+                      << " nao e Mesh; ignorado na exportacao OBJ.\n";
+            continue;
         }
 
         meshes.push_back({mesh, "object_" + std::to_string(i + 1)});
@@ -93,8 +105,8 @@ void exportObj(const CenarioArthur& scene, const std::string& filename) {
         output << "\no " << entry.name << '\n';
 
         for (const Mesh::Vertex& vertex : mesh.vertices()) {
-            output << "v " << vertex.position.x << ' ' << vertex.position.y << ' '
-                   << vertex.position.z << '\n';
+            output << "v " << vertex.position.x << ' ' << vertex.position.z << ' '
+                   << vertex.position.y << '\n';
         }
         for (const Mesh::Vertex& vertex : mesh.vertices()) {
             output << "vt " << vertex.u << ' ' << vertex.v << '\n';
@@ -109,13 +121,15 @@ void exportObj(const CenarioArthur& scene, const std::string& filename) {
         }
 
         for (const Mesh::Triangle& triangle : mesh.triangles()) {
-            output << "f "
-                   << vertexOffset + static_cast<std::size_t>(triangle.i1) + 1 << '/'
-                   << vertexOffset + static_cast<std::size_t>(triangle.i1) + 1 << ' '
-                   << vertexOffset + static_cast<std::size_t>(triangle.i2) + 1 << '/'
-                   << vertexOffset + static_cast<std::size_t>(triangle.i2) + 1 << ' '
-                   << vertexOffset + static_cast<std::size_t>(triangle.i3) + 1 << '/'
-                   << vertexOffset + static_cast<std::size_t>(triangle.i3) + 1 << '\n';
+            const std::size_t first =
+                vertexOffset + static_cast<std::size_t>(triangle.i1) + 1;
+            const std::size_t second =
+                vertexOffset + static_cast<std::size_t>(triangle.i2) + 1;
+            const std::size_t third =
+                vertexOffset + static_cast<std::size_t>(triangle.i3) + 1;
+            output << "f " << first << '/' << first << ' '
+                   << third << '/' << third << ' '
+                   << second << '/' << second << '\n';
         }
 
         vertexOffset += mesh.vertices().size();
@@ -124,4 +138,8 @@ void exportObj(const CenarioArthur& scene, const std::string& filename) {
     if (!output) {
         throw std::runtime_error("Erro ao gravar o arquivo OBJ: " + filename);
     }
+}
+
+void exportObj(const CenarioArthur& scene, const std::string& filename) {
+    exportObj(scene.objectPointers(), filename);
 }

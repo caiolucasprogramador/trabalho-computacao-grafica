@@ -4,7 +4,7 @@ Projeto final de Computação Gráfica (UFC). A ideia é montar o pátio da vila
 
 **Equipe:** Iuri, Arthur e Caio
 
-> Status: em planejamento. Este README descreve como o projeto vai ser organizado.
+> Status: em desenvolvimento. Este README descreve a organização do projeto e o andamento das tarefas.
 
 ## Tecnologias
 
@@ -78,16 +78,16 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 - [ ] 1.3.1 Pelo menos uma esfera, um cilindro, um cone e uma malha (obrigatório) - Iuri
 - [ ] 1.3.2 Pelo menos quatro materiais distintos (obrigatório) - Iuri
 - [ ] 1.3.3 Pelo menos uma textura aplicada (obrigatório) - Iuri
-- [ ] 1.4.1 Translação (obrigatório) - Arthur
-- [ ] 1.4.2 Rotação em torno de x, y ou z (obrigatório) - Arthur
-- [ ] 1.4.2 Rotação em eixo arbitrário, por mudança de sistema de coordenadas ou quatérnios (obrigatório um dos dois, vamos de quatérnios) - Arthur
-- [ ] 1.4.3 Escala (obrigatório) - Arthur
-- [ ] 1.4.4 Cisalhamento (+0,5) - Arthur
-- [ ] 1.4.5 Espelho em relação a um plano arbitrário (+0,5) - Arthur
-- [ ] 1.5.1 Luz pontual (obrigatório) - Arthur
-- [ ] 1.5.2 Luz spot (+1,0) - Arthur
-- [ ] 1.5.3 Luz direcional (+0,5) - Arthur
-- [ ] 1.5.4 Luz ambiente (obrigatório) - Arthur
+- [x] 1.4.1 Translação (obrigatório) - Arthur
+- [x] 1.4.2 Rotação em torno de x, y ou z (obrigatório) - Arthur
+- [x] 1.4.2 Rotação em eixo arbitrário, por mudança de sistema de coordenadas ou quatérnios (obrigatório um dos dois, vamos de quatérnios) - Arthur
+- [x] 1.4.3 Escala (obrigatório) - Arthur
+- [x] 1.4.4 Cisalhamento (+0,5) - Arthur
+- [x] 1.4.5 Espelho em relação a um plano arbitrário (+0,5) - Arthur
+- [x] 1.5.1 Luz pontual (obrigatório) - Arthur
+- [x] 1.5.2 Luz spot (+1,0) - Arthur
+- [x] 1.5.3 Luz direcional (+0,5) - Arthur
+- [x] 1.5.4 Luz ambiente (obrigatório) - Arthur
 
 ### 2. Câmera
 - [ ] 2.1 Especificar posição (Eye), ponto de visada (At) e orientação (Up) (obrigatório) - Caio
@@ -104,7 +104,7 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 - [ ] 3.3 Oblíqua (+0,5) - Caio
 
 ### 4. Sombra
-- [ ] Sombra (obrigatório) - Arthur
+- [x] Sombra (obrigatório) - Arthur
 
 ### 5. Interatividade
 - [ ] 5.1 Pick (obrigatório) - Iuri
@@ -141,15 +141,15 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 - [ ] Cenário: casa da esquerda, barril, bola e o muro desse lado
 
 ### Arthur
-- [ ] `Matrix4`: translação, escala e rotação em x, y e z (2)
-- [ ] Rotação em eixo arbitrário com quatérnios (3)
-- [ ] Cisalhamento (1)
-- [ ] Espelho em relação a um plano arbitrário (2)
-- [ ] Luzes pontual e ambiente (2)
-- [ ] Luz spot (2)
-- [ ] Luz direcional (1)
-- [ ] Sombras (2)
-- [ ] Cenário: casa do fundo, chão, escada e o muro do fundo
+- [x] `Matrix4`: translação, escala e rotação em x, y e z (2)
+- [x] Rotação em eixo arbitrário com quatérnios (3)
+- [x] Cisalhamento (1)
+- [x] Espelho em relação a um plano arbitrário (2)
+- [x] Luzes pontual e ambiente (2)
+- [x] Luz spot (2)
+- [x] Luz direcional (1)
+- [x] Sombras (2)
+- [x] Cenário: casa do fundo, chão, escada e o muro do fundo
 
 ### Caio
 - [ ] Câmera com Eye, At e Up (2)

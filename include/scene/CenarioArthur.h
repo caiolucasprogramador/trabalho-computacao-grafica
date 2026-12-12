@@ -5,11 +5,13 @@
 #include "objects/Object.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 class CenarioArthur {
 public:
     CenarioArthur();
+    explicit CenarioArthur(const std::string& objFilename);
 
     const std::vector<std::unique_ptr<Object>>& objects() const { return objects_; }
     const std::vector<std::unique_ptr<Light>>& lights() const { return lights_; }

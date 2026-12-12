@@ -6,8 +6,10 @@
 #include "lights/SpotLight.h"
 #include "materials/Material.h"
 #include "objects/Mesh.h"
+#include "scene/ObjImporter.h"
 
 #include <memory>
+#include <vector>
 
 namespace {
 int addVertex(Mesh& mesh, const Vector3& point, float u, float v) {
@@ -44,6 +46,17 @@ std::unique_ptr<Mesh> makeBox(const Material* material, float xMin, float yMin,
 std::unique_ptr<Material> makeMaterial(const Color& color) {
     return std::make_unique<Material>(color * 0.2f, color, Color(0.15f, 0.15f, 0.15f),
                                       24.0f, nullptr);
+}
+
+void addDefaultLights(std::vector<std::unique_ptr<Light>>& lights) {
+    lights.push_back(std::make_unique<AmbientLight>(Color(0.18f, 0.18f, 0.18f)));
+    lights.push_back(std::make_unique<PointLight>(
+        Vector3(16.0f, 8.0f, 17.0f), Color(0.75f, 0.70f, 0.62f)));
+    lights.push_back(std::make_unique<SpotLight>(
+        Vector3(16.0f, 8.0f, 17.0f), Vector3(0.0f, -0.5f, -1.0f),
+        0.30f, 0.55f, Color(0.65f, 0.72f, 1.0f)));
+    lights.push_back(std::make_unique<DirectionalLight>(
+        Vector3(1.0f, 2.0f, 1.0f), Color(0.25f, 0.28f, 0.32f)));
 }
 }
 
@@ -91,14 +104,17 @@ CenarioArthur::CenarioArthur() {
     objects_.push_back(makeBox(stoneMaterial, 1.0f, 1.0f, 30.0f,
                                31.0f, 4.0f, 31.0f));
 
-    lights_.push_back(std::make_unique<AmbientLight>(Color(0.18f, 0.18f, 0.18f)));
-    lights_.push_back(std::make_unique<PointLight>(
-        Vector3(16.0f, 8.0f, 17.0f), Color(0.75f, 0.70f, 0.62f)));
-    lights_.push_back(std::make_unique<SpotLight>(
-        Vector3(16.0f, 8.0f, 17.0f), Vector3(0.0f, -0.5f, -1.0f),
-        0.30f, 0.55f, Color(0.65f, 0.72f, 1.0f)));
-    lights_.push_back(std::make_unique<DirectionalLight>(
-        Vector3(1.0f, 2.0f, 1.0f), Color(0.25f, 0.28f, 0.32f)));
+    addDefaultLights(lights_);
+}
+
+CenarioArthur::CenarioArthur(const std::string& objFilename) {
+    materials_.push_back(makeMaterial({0.72f, 0.72f, 0.72f}));
+    std::vector<std::unique_ptr<Mesh>> meshes =
+        loadObjMeshes(objFilename, materials_.front().get());
+    for (auto& mesh : meshes) {
+        objects_.push_back(std::move(mesh));
+    }
+    addDefaultLights(lights_);
 }
 
 std::vector<const Object*> CenarioArthur::objectPointers() const {

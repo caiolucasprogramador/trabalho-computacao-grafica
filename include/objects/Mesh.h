@@ -15,6 +15,18 @@
 // vértices devem estar no sentido anti-horário. É isso que define o lado de fora.
 class Mesh : public Object {
 public:
+    struct Vertex {
+        Vector3 position;
+        float u;
+        float v;
+    };
+
+    struct Triangle {
+        int i1;
+        int i2;
+        int i3;
+    };
+
     // Começa vazia. O material não é copiado: guardamos só o endereço.
     Mesh(const Material* material);
 
@@ -38,20 +50,10 @@ public:
     int vertexCount() const { return (int)vertices_.size(); }
     int triangleCount() const { return (int)triangles_.size(); }
     const Material* material() const { return material_; }
+    const std::vector<Vertex>& vertices() const { return vertices_; }
+    const std::vector<Triangle>& triangles() const { return triangles_; }
 
 private:
-    struct Vertex {
-        Vector3 position;
-        float u;
-        float v;
-    };
-
-    struct Triangle {
-        int i1;
-        int i2;
-        int i3;
-    };
-
     // Testa um triângulo só. Se não acertar, não altera hit.
     bool intersectTriangle(const Ray& ray, const Triangle& tri, float tMin,
                            float tMax, HitRecord& hit) const;

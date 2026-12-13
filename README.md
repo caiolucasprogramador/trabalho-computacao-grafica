@@ -90,13 +90,13 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 - [ ] 1.5.4 Luz ambiente (obrigatório) - Arthur
 
 ### 2. Câmera
-- [ ] 2.1 Especificar posição (Eye), ponto de visada (At) e orientação (Up) (obrigatório) - Caio
-- [ ] 2.2.1 Distância focal, d (obrigatório) - Caio
-- [ ] 2.2.2 Campo de visão pela janela: xmin, xmax, ymin, ymax (obrigatório) - Caio
+- [x] 2.1 Especificar posição (Eye), ponto de visada (At) e orientação (Up) (obrigatório) - Caio
+- [x] 2.2.1 Distância focal, d (obrigatório) - Caio
+- [x] 2.2.2 Campo de visão pela janela: xmin, xmax, ymin, ymax (obrigatório) - Caio
 
 ### 3. Projeções
-- [ ] 3.1 Perspectiva (obrigatório) - Caio
-- [ ] 3.1.1 Zoom out e zoom in alterando os parâmetros da câmera (obrigatório) - Caio
+- [x] 3.1 Perspectiva (obrigatório) - Caio
+- [x] 3.1.1 Zoom out e zoom in alterando os parâmetros da câmera (obrigatório) - Caio
 - [ ] 3.1.2.1 Perspectiva com um ponto de fuga (+0,5) - Caio
 - [ ] 3.1.2.2 Perspectiva com dois pontos de fuga (+0,5) - Caio
 - [ ] 3.1.2.3 Perspectiva com três ou mais pontos de fuga (+0,5) - Caio
@@ -152,9 +152,9 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 - [ ] Cenário: casa do fundo, chão, escada e o muro do fundo
 
 ### Caio
-- [ ] Câmera com Eye, At e Up (2)
-- [ ] Distância focal e janela (1)
-- [ ] Perspectiva com zoom in e zoom out (1)
+- [x] Câmera com Eye, At e Up (2)
+- [x] Distância focal e janela (1)
+- [x] Perspectiva com zoom in e zoom out (1)
 - [ ] Vistas com 1, 2 e 3 pontos de fuga (2)
 - [ ] Projeção ortográfica (1)
 - [ ] Projeção oblíqua (3)

@@ -12,7 +12,8 @@
 class CenarioArthur {
 public:
     CenarioArthur();
-    explicit CenarioArthur(const std::string& objFilename, float objScale = 1.0f);
+    // objScale <= 0 ajusta o OBJ ao pátio do README (30 x 30); acima disso, é a escala fixa.
+    explicit CenarioArthur(const std::string& objFilename, float objScale = 0.0f);
 
     const std::vector<std::unique_ptr<Object>>& objects() const { return objects_; }
     const std::vector<std::unique_ptr<Light>>& lights() const { return lights_; }

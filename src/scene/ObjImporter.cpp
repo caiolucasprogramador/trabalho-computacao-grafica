@@ -765,8 +765,45 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
         maximum.y = std::max(maximum.y, converted.y);
         maximum.z = std::max(maximum.z, converted.z);
     }
-    const Vector3 offset(1.0f - minimum.x, 1.0f - minimum.y, 1.0f - minimum.z);
-    result.minimum = {1.0f, 1.0f, 1.0f};
+
+    // O chão é o grupo plano (sem altura) de maior área no plano XZ. Ele é levado
+    // para y = 1, como pede o README. Sem chão, o menor y da cena vai para 1.
+    float groundY = minimum.y;
+    float groundArea = 0.0f;
+    const float flatTolerance = 1e-4f * scale;
+    for (std::size_t groupIndex = 0; groupIndex < groups.size(); ++groupIndex) {
+        Vector3 low(std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
+                    std::numeric_limits<float>::max());
+        Vector3 high(std::numeric_limits<float>::lowest(),
+                     std::numeric_limits<float>::lowest(),
+                     std::numeric_limits<float>::lowest());
+        for (std::size_t faceIndex = 0; faceIndex < groups[groupIndex].faces.size();
+             ++faceIndex) {
+            const Face& face = groups[groupIndex].faces[faceIndex];
+            for (const auto& triangle : triangulatedGroups[groupIndex][faceIndex]) {
+                for (std::size_t cornerIndex : triangle) {
+                    const Vector3& point = positions[face.corners[cornerIndex].position];
+                    low.x = std::min(low.x, point.x * scale);
+                    low.y = std::min(low.y, point.y * scale);
+                    low.z = std::min(low.z, point.z * scale);
+                    high.x = std::max(high.x, point.x * scale);
+                    high.y = std::max(high.y, point.y * scale);
+                    high.z = std::max(high.z, point.z * scale);
+                }
+            }
+        }
+        const float area = (high.x - low.x) * (high.z - low.z);
+        if (high.y >= low.y && high.y - low.y <= flatTolerance && area > groundArea) {
+            groundArea = area;
+            groundY = low.y;
+        }
+    }
+
+    // Tudo o que ficar abaixo do chão está enterrado e não aparece. Esses pontos
+    // sobem até um valor positivo pequeno, para manter o cenário no primeiro octante.
+    constexpr float kMinCoordinate = 0.01f;
+    const Vector3 offset(1.0f - minimum.x, 1.0f - groundY, 1.0f - minimum.z);
+    result.minimum = {1.0f, std::max(minimum.y + offset.y, kMinCoordinate), 1.0f};
     result.maximum = maximum + offset;
 
     std::vector<const Material*> defaultByGroup(groups.size(), nullptr);
@@ -805,7 +842,8 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
                     ? TextureCoordinate{}
                     : textureCoordinates[corner.textureCoordinate];
             const int index = mesh->addVertex(
-                {source.x * scale + offset.x, source.y * scale + offset.y,
+                {source.x * scale + offset.x,
+                 std::max(source.y * scale + offset.y, kMinCoordinate),
                  source.z * scale + offset.z},
                 uv.u, uv.v);
             vertexIndices.emplace(key, index);
@@ -845,4 +883,19 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
     }
 
     return result;
+}
+
+ImportedObjScene loadObjSceneFitted(const std::string& filename, float footprint) {
+    if (!std::isfinite(footprint) || footprint <= 0.0f) {
+        throw std::invalid_argument("O tamanho do cenario deve ser positivo e finito");
+    }
+
+    // Primeira leitura só para medir; a escala é linear, então basta uma regra de três.
+    const ImportedObjScene measured = loadObjScene(filename, 1.0f);
+    const float size = std::max(measured.maximum.x - measured.minimum.x,
+                                measured.maximum.z - measured.minimum.z);
+    if (!(size > 0.0f) || !std::isfinite(size)) {
+        throw std::runtime_error("O OBJ nao ocupa area no plano XZ: " + filename);
+    }
+    return loadObjScene(filename, footprint / size);
 }

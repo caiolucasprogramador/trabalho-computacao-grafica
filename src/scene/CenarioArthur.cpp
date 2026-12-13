@@ -15,6 +15,9 @@
 #include <vector>
 
 namespace {
+// Lado do pátio (x e z de 1 a 31).
+constexpr float kPatioSize = 30.0f;
+
 int addVertex(Mesh& mesh, const Vector3& point, float u, float v) {
     return mesh.addVertex(point, u, v);
 }
@@ -136,7 +139,9 @@ CenarioArthur::CenarioArthur() {
 }
 
 CenarioArthur::CenarioArthur(const std::string& objFilename, float objScale) {
-    ImportedObjScene imported = loadObjScene(objFilename, objScale);
+    ImportedObjScene imported = objScale > 0.0f
+                                    ? loadObjScene(objFilename, objScale)
+                                    : loadObjSceneFitted(objFilename, kPatioSize);
     textures_ = std::move(imported.textures);
     materials_ = std::move(imported.materials);
     for (auto& object : imported.objects) {

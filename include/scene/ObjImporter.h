@@ -18,3 +18,7 @@ struct ImportedObjScene {
 };
 
 ImportedObjScene loadObjScene(const std::string& filename, float scale = 1.0f);
+
+// Importa e escala a cena para que o maior lado, em x ou z, ocupe `footprint`
+// unidades (o pátio do README tem 30). Mantém o primeiro octante e o chão em y = 1.
+ImportedObjScene loadObjSceneFitted(const std::string& filename, float footprint);

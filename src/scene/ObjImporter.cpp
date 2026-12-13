@@ -183,7 +183,7 @@ std::vector<std::array<std::size_t, 3>> triangulate(
     points3d.reserve(corners.size());
     for (std::size_t corner : corners) {
         const Vector3& source = positions[face.corners[corner].position];
-        points3d.emplace_back(source.x * scale, source.z * scale, source.y * scale);
+        points3d.emplace_back(source.x * scale, source.y * scale, source.z * scale);
     }
 
     Vector3 normal(0.0f, 0.0f, 0.0f);
@@ -721,7 +721,7 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
     std::map<std::string, const Material*> materialsByName;
     loadMaterialLibraries(objPath, materialLibraries, result, materialsByName);
 
-    std::vector<std::vector<std::vector<std::array<std::size_t, 3>>>>>
+    std::vector<std::vector<std::vector<std::array<std::size_t, 3>>>>
         triangulatedGroups(groups.size());
     std::vector<bool> usedPositions(positions.size(), false);
     std::size_t totalTriangles = 0;
@@ -756,8 +756,8 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
             continue;
         }
         const Vector3 converted(positions[i].x * scale,
-                                positions[i].z * scale,
-                                positions[i].y * scale);
+                                positions[i].y * scale,
+                                positions[i].z * scale);
         minimum.x = std::min(minimum.x, converted.x);
         minimum.y = std::min(minimum.y, converted.y);
         minimum.z = std::min(minimum.z, converted.z);
@@ -805,8 +805,8 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
                     ? TextureCoordinate{}
                     : textureCoordinates[corner.textureCoordinate];
             const int index = mesh->addVertex(
-                {source.x * scale + offset.x, source.z * scale + offset.y,
-                 source.y * scale + offset.z},
+                {source.x * scale + offset.x, source.y * scale + offset.y,
+                 source.z * scale + offset.z},
                 uv.u, uv.v);
             vertexIndices.emplace(key, index);
             return index;
@@ -819,7 +819,7 @@ ImportedObjScene loadObjScene(const std::string& filename, float scale) {
                 const int second = meshVertexIndex(face.corners[triangle[1]]);
                 const int third = meshVertexIndex(face.corners[triangle[2]]);
                 try {
-                    mesh->addTriangle(first, third, second);
+                    mesh->addTriangle(first, second, third);
                 } catch (const std::exception& error) {
                     parseError(filename, face.line, error.what());
                 }

@@ -10,8 +10,8 @@ int main(int argc, char* argv[]) {
     try {
         if (argc == 2 && std::string(argv[1]) == "obj") {
             const CenarioArthur scene;
-            exportObj(scene, "cenario.obj");
-            std::cout << "Cenario exportado para cenario.obj e cenario.mtl\n";
+            exportObj(scene, "cenario_exportado.obj");
+            std::cout << "Cenario exportado para cenario_exportado.obj e cenario_exportado.mtl\n";
             return 0;
         }
         if (argc > 1) {

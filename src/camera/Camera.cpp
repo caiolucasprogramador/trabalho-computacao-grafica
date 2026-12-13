@@ -48,6 +48,21 @@ void Camera::setWindow(const Window& window) {
     window_ = window;
 }
 
+void Camera::zoom(float factor) {
+    if (!(factor > 0.0f)) {
+        throw std::invalid_argument("Camera: o fator de zoom deve ser positivo");
+    }
+
+    const float centerX = (window_.xmin + window_.xmax) * 0.5f;
+    const float centerY = (window_.ymin + window_.ymax) * 0.5f;
+    const float halfWidth = (window_.xmax - window_.xmin) * 0.5f / factor;
+    const float halfHeight = (window_.ymax - window_.ymin) * 0.5f / factor;
+
+    // setWindow rejeita a janela se um fator extremo a fizer colapsar.
+    setWindow({centerX - halfWidth, centerX + halfWidth,
+               centerY - halfHeight, centerY + halfHeight});
+}
+
 Ray Camera::generateRay(int px, int py, int width, int height) const {
     const float pixelWidth = (window_.xmax - window_.xmin) / static_cast<float>(width);
     const float pixelHeight = (window_.ymax - window_.ymin) / static_cast<float>(height);

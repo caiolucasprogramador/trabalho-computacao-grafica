@@ -28,6 +28,11 @@ public:
     // 2.2.2: exige xmin < xmax e ymin < ymax.
     void setWindow(const Window& window);
 
+    // 3.1.1: escala a janela em torno do próprio centro.
+    // factor > 1 aproxima (zoom in), 0 < factor < 1 afasta (zoom out).
+    // O efeito é cumulativo. Exige factor > 0.
+    void zoom(float factor);
+
     // Raio que sai do Eye e passa pelo centro do pixel (px, py).
     // O pixel (0, 0) é o canto superior esquerdo da imagem.
     Ray generateRay(int px, int py, int width, int height) const;

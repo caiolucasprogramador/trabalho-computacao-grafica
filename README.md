@@ -97,11 +97,11 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 ### 3. Projeções
 - [x] 3.1 Perspectiva (obrigatório) - Caio
 - [x] 3.1.1 Zoom out e zoom in alterando os parâmetros da câmera (obrigatório) - Caio
-- [ ] 3.1.2.1 Perspectiva com um ponto de fuga (+0,5) - Caio
-- [ ] 3.1.2.2 Perspectiva com dois pontos de fuga (+0,5) - Caio
-- [ ] 3.1.2.3 Perspectiva com três ou mais pontos de fuga (+0,5) - Caio
-- [ ] 3.2 Ortográfica (+0,5) - Caio
-- [ ] 3.3 Oblíqua (+0,5) - Caio
+- [x] 3.1.2.1 Perspectiva com um ponto de fuga (+0,5) - Caio
+- [x] 3.1.2.2 Perspectiva com dois pontos de fuga (+0,5) - Caio
+- [x] 3.1.2.3 Perspectiva com três ou mais pontos de fuga (+0,5) - Caio
+- [x] 3.2 Ortográfica (+0,5) - Caio
+- [x] 3.3 Oblíqua (+0,5) - Caio
 
 ### 4. Sombra
 - [x] Sombra (obrigatório) - Arthur
@@ -155,15 +155,15 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 - [x] Câmera com Eye, At e Up (2)
 - [x] Distância focal e janela (1)
 - [x] Perspectiva com zoom in e zoom out (1)
-- [ ] Vistas com 1, 2 e 3 pontos de fuga (2)
-- [ ] Projeção ortográfica (1)
-- [ ] Projeção oblíqua (3)
+- [x] Vistas com 1, 2 e 3 pontos de fuga (2)
+- [x] Projeção ortográfica (1)
+- [x] Projeção oblíqua (3)
 - [ ] Interface gráfica (3)
 
   > **Aviso para o Caio:** a biblioteca Dear ImGui talvez ajude bastante aqui, porque já traz botões e painéis prontos. Não sabemos se o professor permite, então confirme com ele antes e decida se quer usar.
 
 - [ ] Movimento do observador com W A S D, Q e E (2)
-- [ ] Cenário: casa da direita, portão, árvore e o muro desse lado
+- [x] Cenário: casa da direita, portão, árvore e o muro desse lado
 
 ## Regras do cenário
 

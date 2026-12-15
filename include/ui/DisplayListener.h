@@ -15,11 +15,17 @@ public:
     // movimento estão pressionadas e seconds é o tempo desde o quadro anterior.
     virtual const Image& frame(const MoveInput& input, float seconds) = 0;
 
-    // Tecla de comando apertada: '1' a '8' (modos), '+' (zoom in) ou '-' (zoom out).
+    // Tecla de comando apertada: '1' a '8' (modos), '+' (zoom in), '-' (zoom out), ou
+    // mover o objeto selecionado: 'x'/'X' (x- e x+), 'y'/'Y' (y- e y+), 'z'/'Z' (z- e z+).
     virtual void onKey(char key) = 0;
 
     // Clique com o botão esquerdo, na posição do mouse em coordenadas da janela.
     virtual void onClick(double mouseX, double mouseY, int windowWidth, int windowHeight) = 0;
+
+    // O mouse se moveu com o botão esquerdo apertado (arrastar), depois de um onClick.
+    // Quem não precisa não faz nada (por isso já vem com o corpo vazio).
+    virtual void onDrag(double /*mouseX*/, double /*mouseY*/, int /*windowWidth*/,
+                        int /*windowHeight*/) {}
 
     // Texto da barra de título.
     virtual std::string title() const = 0;

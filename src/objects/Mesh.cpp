@@ -14,6 +14,20 @@ int Mesh::addVertex(const Vector3& position, float u, float v) {
     novo.v = v;
     vertices_.push_back(novo);
 
+    // Atualiza a caixa envolvente. O primeiro vértice é a caixa inteira;
+    // depois, cada coordenada só aumenta a caixa se passar do limite atual.
+    if (vertices_.size() == 1) {
+        boxMin_ = position;
+        boxMax_ = position;
+    } else {
+        if (position.x < boxMin_.x) boxMin_.x = position.x;
+        if (position.y < boxMin_.y) boxMin_.y = position.y;
+        if (position.z < boxMin_.z) boxMin_.z = position.z;
+        if (position.x > boxMax_.x) boxMax_.x = position.x;
+        if (position.y > boxMax_.y) boxMax_.y = position.y;
+        if (position.z > boxMax_.z) boxMax_.z = position.z;
+    }
+
     // O novo vértice é o último da lista.
     return (int)vertices_.size() - 1;
 }
@@ -50,7 +64,111 @@ void Mesh::addQuad(int i1, int i2, int i3, int i4) {
     addTriangle(i1, i3, i4);
 }
 
+void Mesh::addRectangle(const Vector3& a, const Vector3& b, const Vector3& c,
+                        const Vector3& d, float tileWidth, float tileHeight) {
+    if (tileWidth <= 0.0f || tileHeight <= 0.0f) {
+        throw std::invalid_argument("Mesh: o tamanho da textura deve ser positivo");
+    }
+
+    // Largura = tamanho do lado a -> b; altura = tamanho do lado a -> d.
+    // Dividindo pelo tamanho de uma cópia da textura, sabemos quantas cópias cabem.
+    // Ex.: largura 6 e tileWidth 3 -> u vai de 0 a 2 (a imagem aparece 2 vezes).
+    float repeticoesU = (b - a).length() / tileWidth;
+    float repeticoesV = (d - a).length() / tileHeight;
+
+    int ia = addVertex(a, 0.0f, 0.0f);
+    int ib = addVertex(b, repeticoesU, 0.0f);
+    int ic = addVertex(c, repeticoesU, repeticoesV);
+    int id = addVertex(d, 0.0f, repeticoesV);
+    addQuad(ia, ib, ic, id);
+}
+
+void Mesh::addBox(const Vector3& minimo, const Vector3& maximo,
+                  float tileWidth, float tileHeight) {
+    if (minimo.x >= maximo.x || minimo.y >= maximo.y || minimo.z >= maximo.z) {
+        throw std::invalid_argument("Mesh: a caixa precisa ter tamanho positivo nos três eixos");
+    }
+
+    float x0 = minimo.x, y0 = minimo.y, z0 = minimo.z;
+    float x1 = maximo.x, y1 = maximo.y, z1 = maximo.z;
+
+    // Para cada face: olhando de fora, a = baixo-esquerda, b = baixo-direita,
+    // c = cima-direita, d = cima-esquerda (sentido anti-horário).
+    // A normal (b - a) x (d - a) aponta para fora da caixa.
+
+    // Frente (z = z1, normal +z): a direita de quem olha é +x.
+    addRectangle(Vector3(x0, y0, z1), Vector3(x1, y0, z1), Vector3(x1, y1, z1),
+                 Vector3(x0, y1, z1), tileWidth, tileHeight);
+    // Fundo (z = z0, normal -z): olhando de trás, a direita é -x.
+    addRectangle(Vector3(x1, y0, z0), Vector3(x0, y0, z0), Vector3(x0, y1, z0),
+                 Vector3(x1, y1, z0), tileWidth, tileHeight);
+    // Lado direito (x = x1, normal +x): a direita é -z.
+    addRectangle(Vector3(x1, y0, z1), Vector3(x1, y0, z0), Vector3(x1, y1, z0),
+                 Vector3(x1, y1, z1), tileWidth, tileHeight);
+    // Lado esquerdo (x = x0, normal -x): a direita é +z.
+    addRectangle(Vector3(x0, y0, z0), Vector3(x0, y0, z1), Vector3(x0, y1, z1),
+                 Vector3(x0, y1, z0), tileWidth, tileHeight);
+    // Topo (y = y1, normal +y): visto de cima, a direita é +x e "para cima" é -z.
+    addRectangle(Vector3(x0, y1, z1), Vector3(x1, y1, z1), Vector3(x1, y1, z0),
+                 Vector3(x0, y1, z0), tileWidth, tileHeight);
+    // Base (y = y0, normal -y): vista de baixo, a direita é +x e "para cima" é +z.
+    addRectangle(Vector3(x0, y0, z0), Vector3(x1, y0, z0), Vector3(x1, y0, z1),
+                 Vector3(x0, y0, z1), tileWidth, tileHeight);
+}
+
+bool Mesh::hitsBoundingBox(const Ray& ray, float tMin, float tMax) const {
+    if (vertices_.empty()) {
+        return false;
+    }
+
+    // Teste das "fatias" (slab test). Em cada eixo, a caixa é a fatia entre dois
+    // planos, por exemplo x = xmin e x = xmax. O raio O + tD entra e sai dessa
+    // fatia nos t em que O.x + t*D.x vale xmin e xmax:
+    //     t1 = (xmin - O.x) / D.x      t2 = (xmax - O.x) / D.x
+    // O raio está dentro da caixa quando está dentro das três fatias ao mesmo
+    // tempo: o intervalo [tMin, tMax] vai sendo cortado por cada fatia e, se
+    // ficar vazio, o raio passa longe da caixa e nenhum triângulo pode ser atingido.
+    //
+    // A folga evita perder caixas "achatadas" (um chão tem altura zero em y).
+    float folga = 1e-3f;
+    float origem[3] = {ray.origin.x, ray.origin.y, ray.origin.z};
+    float direcao[3] = {ray.direction.x, ray.direction.y, ray.direction.z};
+    float minimo[3] = {boxMin_.x - folga, boxMin_.y - folga, boxMin_.z - folga};
+    float maximo[3] = {boxMax_.x + folga, boxMax_.y + folga, boxMax_.z + folga};
+
+    for (int eixo = 0; eixo < 3; eixo++) {
+        if (std::fabs(direcao[eixo]) < 1e-12f) {
+            // Raio paralelo aos dois planos deste eixo: ele nunca entra nem sai
+            // da fatia, então precisa já começar dentro dela.
+            if (origem[eixo] < minimo[eixo] || origem[eixo] > maximo[eixo]) {
+                return false;
+            }
+        } else {
+            float t1 = (minimo[eixo] - origem[eixo]) / direcao[eixo];
+            float t2 = (maximo[eixo] - origem[eixo]) / direcao[eixo];
+            if (t1 > t2) {
+                // Com a direção negativa, o raio passa primeiro pelo plano do máximo.
+                float troca = t1;
+                t1 = t2;
+                t2 = troca;
+            }
+            if (t1 > tMin) tMin = t1;
+            if (t2 < tMax) tMax = t2;
+            if (tMin > tMax) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool Mesh::intersect(const Ray& ray, float tMin, float tMax, HitRecord& hit) const {
+    // Primeiro a caixa envolvente: se o raio nem passa por ela, não há por que
+    // testar os triângulos um a um. Isso deixa a imagem bem mais rápida.
+    if (!hitsBoundingBox(ray, tMin, tMax)) {
+        return false;
+    }
+
     // Testamos todos os triângulos. Como no cilindro, sempre que um acerta
     // diminuímos tMax para o t dele: no fim, fica o triângulo mais próximo.
     bool acertou = false;

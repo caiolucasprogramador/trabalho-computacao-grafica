@@ -49,6 +49,10 @@ void Display::run(DisplayListener& listener) {
         {GLFW_KEY_5, '5'}, {GLFW_KEY_6, '6'}, {GLFW_KEY_7, '7'}, {GLFW_KEY_8, '8'},
         {GLFW_KEY_EQUAL, '+'}, {GLFW_KEY_KP_ADD, '+'},
         {GLFW_KEY_MINUS, '-'}, {GLFW_KEY_KP_SUBTRACT, '-'},
+        // Mover o objeto selecionado: minúscula = sentido negativo, maiúscula = positivo.
+        {GLFW_KEY_LEFT, 'x'}, {GLFW_KEY_RIGHT, 'X'},
+        {GLFW_KEY_PAGE_DOWN, 'y'}, {GLFW_KEY_PAGE_UP, 'Y'},
+        {GLFW_KEY_UP, 'z'}, {GLFW_KEY_DOWN, 'Z'},
     };
 
     double previousTime = glfwGetTime();
@@ -79,6 +83,21 @@ void Display::run(DisplayListener& listener) {
             glfwGetCursorPos(window_, &mouseX, &mouseY);
             glfwGetWindowSize(window_, &windowWidth, &windowHeight);
             listener.onClick(mouseX, mouseY, windowWidth, windowHeight);
+            lastMouseX_ = mouseX;
+            lastMouseY_ = mouseY;
+        } else if (mouseDown) {
+            // Botão continua apertado: se o mouse andou, é um arrasto.
+            double mouseX = 0.0;
+            double mouseY = 0.0;
+            glfwGetCursorPos(window_, &mouseX, &mouseY);
+            if (mouseX != lastMouseX_ || mouseY != lastMouseY_) {
+                int windowWidth = 0;
+                int windowHeight = 0;
+                glfwGetWindowSize(window_, &windowWidth, &windowHeight);
+                listener.onDrag(mouseX, mouseY, windowWidth, windowHeight);
+                lastMouseX_ = mouseX;
+                lastMouseY_ = mouseY;
+            }
         }
         mouseWasDown_ = mouseDown;
 

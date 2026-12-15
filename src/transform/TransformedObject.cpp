@@ -1,7 +1,8 @@
 #include "transform/TransformedObject.h"
 
 TransformedObject::TransformedObject(const Object& object, const Matrix4& objectToWorld)
-    : object_(object), objectToWorld_(objectToWorld), worldToObject_(objectToWorld.inverse()) {}
+    : object_(object), objectToWorld_(objectToWorld), worldToObject_(objectToWorld.inverse()),
+      normalMatrix_(worldToObject_.transposed()) {}
 
 bool TransformedObject::intersect(const Ray& ray, float tMin, float tMax,
                                   HitRecord& hit) const {
@@ -14,7 +15,8 @@ bool TransformedObject::intersect(const Ray& ray, float tMin, float tMax,
 
     hit = localHit;
     hit.point = ray.at(localHit.t);
-    hit.normal = objectToWorld_.transformNormal(localHit.normal);
+    // Normais se transformam pela inversa transposta, (M^-1)^T, que já está pronta.
+    hit.normal = normalMatrix_.transformVector(localHit.normal).normalized();
     hit.object = this;
     return true;
 }

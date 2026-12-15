@@ -17,4 +17,7 @@ private:
     const Object& object_;
     Matrix4 objectToWorld_;
     Matrix4 worldToObject_;
+    // Matriz das normais: (M^-1)^T. Calculada uma vez no construtor, para não
+    // inverter a matriz a cada interseção.
+    Matrix4 normalMatrix_;
 };

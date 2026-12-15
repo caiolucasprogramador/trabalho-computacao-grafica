@@ -4,39 +4,67 @@
 #include "objects/Object.h"
 #include "scene/CenarioArthur.h"
 #include "scene/CenarioCaio.h"
+#include "scene/CenarioIuri.h"
+#include "scene/EditableObject.h"
 
 #include <string>
 #include <vector>
 
-// A vila inteira: junta os cenários de cada integrante em uma lista só de objetos.
+// A vila inteira: junta os cenários de cada integrante em uma lista só de objetos
+// (Arthur, Iuri e Caio, nessa ordem).
 //
-// Cada cenário continua dono dos seus objetos (eles são guardados dentro do Scene);
-// aqui só se reúnem os ponteiros. As luzes são as do Arthur (ambiente, pontual, spot e
-// direcional) mais o poste do Caio. Cada cenário só deve trazer luzes locais; a luz
-// ambiente e a direcional ficam só com o Arthur, para não serem somadas duas vezes.
+// Cada cenário continua dono dos seus objetos. A Scene embrulha cada um deles em
+// um EditableObject, para a interface poder mover e pintar qualquer objeto; é a
+// lista dos embrulhos que o Renderer e o pick usam. Os espelhos do Caio ficam
+// ligados aos originais (mover o original move o espelho, refletido).
 //
-// Para incluir o cenário do Iuri quando ele existir: guardar um CenarioIuri como
-// membro, e em collect() chamar addObjects(iuri_.objectPointers(), nomes).
+// As luzes são as do Arthur (ambiente, pontual, spot e direcional) mais o poste do
+// Caio. Cada cenário só deve trazer luzes locais; a luz ambiente e a direcional
+// ficam só com o Arthur, para não serem somadas duas vezes.
 class Scene {
 public:
     Scene();
+    ~Scene();
 
     // Um Scene aponta para dentro de si mesmo, então não pode ser copiado.
     Scene(const Scene&) = delete;
     Scene& operator=(const Scene&) = delete;
 
+    // Os objetos da cena (os embrulhos editáveis), usados no ray casting e no pick.
     const std::vector<const Object*>& objects() const { return objects_; }
     const std::vector<const Light*>& lights() const { return lights_; }
 
     // Nome de cada objeto, na mesma ordem de objects() (usado pelo pick).
     const std::vector<std::string>& names() const { return names_; }
 
+    // Os objetos de verdade, sem o embrulho (para os testes verem o tipo de cada um).
+    const std::vector<const Object*>& originalObjects() const { return originals_; }
+
+    // O embrulho do objeto i (mesma ordem de objects()), para mover e pintar.
+    int objectCount() const { return static_cast<int>(editables_.size()); }
+    EditableObject& editable(int i) { return *editables_[i]; }
+    const EditableObject& editable(int i) const { return *editables_[i]; }
+
+    // Posição em objects() de um objeto, ou -1 se ele não for desta cena.
+    int indexOf(const Object* object) const;
+
+    // Objeto inteiro: as peças com o mesmo começo de nome (o texto antes do
+    // primeiro ":" e antes do primeiro " (" ). Ex.: "Barril (escala ...)",
+    // "Barril: aro de baixo" e "Barril: aro de cima" formam o grupo "Barril".
+    static std::string groupName(const std::string& name);
+    // Posições em objects() de todas as peças do grupo do objeto i (inclui o i).
+    std::vector<int> groupOf(int i) const;
+
 private:
     void addObjects(const std::vector<const Object*>& objects,
                     const std::vector<std::string>& names);
+    void clear();
 
     CenarioArthur arthur_;
+    CenarioIuri iuri_;
     CenarioCaio caio_;
+    std::vector<const Object*> originals_;
+    std::vector<EditableObject*> editables_;  // dono (new no construtor, delete no clear)
     std::vector<const Object*> objects_;
     std::vector<const Light*> lights_;
     std::vector<std::string> names_;

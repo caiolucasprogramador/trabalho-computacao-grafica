@@ -68,7 +68,8 @@ int main(int argc, char* argv[]) {
         }
 
         Application application(500);
-        Display display(500, 500, "Vila do Chaves");
+        // A janela mostra a cena (500 x 500) e, à direita, o painel de edição.
+        Display display(application.frameWidth(), application.frameHeight(), "Vila do Chaves");
         display.run(application);
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

@@ -22,17 +22,17 @@ Todo o cálculo da imagem é feito no nosso código, na CPU.
 ├── include/
 │   ├── core/       Vector3, Matrix4, Ray, HitRecord, Color
 │   ├── objects/    Object, Sphere, Plane, Cylinder, Cone, Mesh
-│   ├── materials/  Material, Texture
+│   ├── materials/  Material, Texture, ImageTexture, RepeatedTexture, MaterialCatalog
 │   ├── transform/  Quaternion, TransformedObject
 │   ├── lights/     Light, PointLight, SpotLight, DirectionalLight
-│   ├── camera/     Camera, Projection
-│   ├── render/     Renderer, Framebuffer
-│   ├── ui/         Display, Picker, Gui
-│   └── scene/      Scene, CenarioIuri, CenarioArthur, CenarioCaio
+│   ├── camera/     Camera, ViewPresets
+│   ├── render/     Renderer, ViewState
+│   ├── ui/         Display, Application, ControlPanel, EditPanel, PixelFont, ObserverController, Picker
+│   └── scene/      Scene, EditableObject, CenarioIuri, CenarioArthur, CenarioCaio, DoorNumber, TexturePath
 ├── src/            mesma organização, com os .cpp
 ├── assets/
-│   ├── textures/
-│   └── models/
+│   └── textures/   fotos em PPM (ver "Texturas" abaixo)
+├── tools/          programas de teste (fora do executável)
 └── docs/
 ```
 
@@ -73,11 +73,11 @@ O `HitRecord` guarda: distância `t`, ponto, normal, coordenadas de textura `u` 
 Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem cuida.
 
 ### 1. Cenário
-- [ ] 1.1 Coerência temática, sem objetos jogados ao acaso (obrigatório) - todos
-- [ ] 1.2 Todos os objetos no primeiro octante, com vértices de x, y e z positivos (obrigatório) - todos
-- [ ] 1.3.1 Pelo menos uma esfera, um cilindro, um cone e uma malha (obrigatório) - Iuri
-- [ ] 1.3.2 Pelo menos quatro materiais distintos (obrigatório) - Iuri
-- [ ] 1.3.3 Pelo menos uma textura aplicada (obrigatório) - Iuri
+- [x] 1.1 Coerência temática, sem objetos jogados ao acaso (obrigatório) - todos
+- [x] 1.2 Todos os objetos no primeiro octante, com vértices de x, y e z positivos (obrigatório) - todos
+- [x] 1.3.1 Pelo menos uma esfera, um cilindro, um cone e uma malha (obrigatório) - Iuri
+- [x] 1.3.2 Pelo menos quatro materiais distintos (obrigatório) - Iuri
+- [x] 1.3.3 Pelo menos uma textura aplicada (obrigatório) - Iuri
 - [x] 1.4.1 Translação (obrigatório) - Arthur
 - [x] 1.4.2 Rotação em torno de x, y ou z (obrigatório) - Arthur
 - [x] 1.4.2 Rotação em eixo arbitrário, por mudança de sistema de coordenadas ou quatérnios (obrigatório um dos dois, vamos de quatérnios) - Arthur
@@ -107,17 +107,18 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 - [x] Sombra (obrigatório) - Arthur
 
 ### 5. Interatividade
-- [ ] 5.1 Pick (obrigatório) - Iuri
-- [ ] 5.2 Interface gráfica (+0,5 a 1,0) - Caio
+- [x] 5.1 Pick (obrigatório) - Iuri
+- [x] 5.2 Interface gráfica (+0,5 a 1,0) - Caio
 
 ### 6. Imagem
-- [ ] Imagem gerada por ray casting com pelo menos 500 x 500 pixels (obrigatório) - todos
+- [x] Imagem gerada por ray casting com pelo menos 500 x 500 pixels (obrigatório) - todos
 
 ### 7. Criatividade
 - [ ] Criatividade e beleza (até +1,0) - todos
 
 ### Além da lista
-- [ ] Movimento do observador: W A S D para andar, Q para subir e E para descer - Caio
+- [x] Movimento do observador: W A S D para andar, Q para subir e E para descer - Caio
+- [x] Painel de edição: mostra o pick, move (translação) e pinta o objeto selecionado com qualquer cor RGB; o espelho acompanha o original - Iuri
 
 ## Divisão de tarefas
 
@@ -130,15 +131,15 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 | Cenário | Casa da esquerda, barril e bola | Casa do fundo, chão e escada | Casa da direita, portão e árvore |
 
 ### Iuri
-- [ ] Esfera (1)
-- [ ] Plano (1)
-- [ ] Cilindro (2)
-- [ ] Cone (2)
-- [ ] Malha triangular (3)
-- [ ] Textura e mapeamento UV (3)
-- [ ] Quatro materiais (1)
-- [ ] Pick (2)
-- [ ] Cenário: casa da esquerda, barril, bola e o muro desse lado
+- [x] Esfera (1)
+- [x] Plano (1)
+- [x] Cilindro (2)
+- [x] Cone (2)
+- [x] Malha triangular (3), com caixa envolvente para acelerar
+- [x] Textura e mapeamento UV (3)
+- [x] Quatro materiais (1)
+- [x] Pick (2)
+- [x] Cenário: casa 23 (esquerda), muro amarelo, tanque, barril (escala) e bola
 
 ### Arthur
 - [x] `Matrix4`: translação, escala e rotação em x, y e z (2)
@@ -149,7 +150,7 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 - [x] Luz spot (2)
 - [x] Luz direcional (1)
 - [x] Sombras (2)
-- [x] Cenário: casa do fundo, chão, escada e o muro do fundo
+- [x] Cenário: casas 14 e 71 (fundo), chão, escada (corrimão por cisalhamento), bujões (translação), muro do fundo e luzes
 
 ### Caio
 - [x] Câmera com Eye, At e Up (2)
@@ -158,21 +159,84 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 - [x] Vistas com 1, 2 e 3 pontos de fuga (2)
 - [x] Projeção ortográfica (1)
 - [x] Projeção oblíqua (3)
-- [ ] Interface gráfica (3)
+- [x] Interface gráfica (3)
 
   > **Aviso para o Caio:** a biblioteca Dear ImGui talvez ajude bastante aqui, porque já traz botões e painéis prontos. Não sabemos se o professor permite, então confirme com ele antes e decida se quer usar.
 
-- [ ] Movimento do observador com W A S D, Q e E (2)
-- [x] Cenário: casa da direita, portão, árvore e o muro desse lado
+- [x] Movimento do observador com W A S D, Q e E (2)
+- [x] Cenário: casa 72 (direita, janela por espelho), portão (espelho), caixotes (rotação em y), vasos, balde (quatérnio), árvore e o muro desse lado
 
 ## Regras do cenário
 
 - Todos os objetos ficam no primeiro octante (x, y e z positivos)
 - O eixo y aponta para cima
 - O pátio ocupa x de 1 a 31 e z de 1 a 31, com o chão em y = 1
-- Casa da esquerda: x de 1 a 9. Casa do fundo: z de 1 a 9, com x de 10 a 22. Casa da direita: x de 23 a 31
-- O centro é o pátio
+- Casa 23 (esquerda, Iuri): x de 1 a 9, z de 1 a 10, sobrado com a porta no andar de cima
+- Casas 14 e 71 (fundo, Arthur): x de 9 a 23, z de 1 a 9
+- Casa 72 (direita, Caio): x de 23 a 31, z de 12 a 28
+- Muro amarelo (Iuri): x = 6, de z = 10 a 24, e z = 24, de x = 1 a 6; forma o corredor da entrada, que termina no portão (x = 1)
+- O centro é o pátio; atrás do muro amarelo (x de 1 a 6, z de 10 a 24) é "fora" da vila
+- Transformações usadas na cena: translação (bujões), rotação em y (caixotes), quatérnio (balde caído), escala (barril), cisalhamento (corrimão) e espelho (portão e janela da casa 72)
 - Cada parte do cenário fica no seu próprio arquivo
+
+## Texturas
+
+Fotos do [ambientCG](https://ambientcg.com) (licença CC0, uso livre), convertidas para PPM. Nas fotos de relevo (pedras, telhas, zinco, tábuas), a oclusão ambiente e o mapa de normais do próprio pacote foram "assados" na cor, porque o ray casting não usa mapa de normais.
+
+| Arquivo | Foto | Onde |
+|---|---|---|
+| `pavingstones.ppm` | PavingStones054 (cor menos saturada) | chão |
+| `claytiles.ppm` | RoofingTiles014A | telhado das casas 14 e 71 |
+| `corrugated.ppm` | CorrugatedSteel005 | telhado da casa 72 |
+| `corrugated_light.ppm` | CorrugatedSteel003 | telhado da casa 23 |
+| `concrete.ppm` | Concrete031 | casa 72, tanque, escada |
+| `lightplanks.ppm` | Planks021 | caixotes |
+| `bricks.ppm`, `planks.ppm`, `plaster.ppm` | escolhidas pelo Iuri | tijolos, portas/portão/barril, reboco das casas |
+
+O programa acha a pasta `assets/textures` rodando da raiz do projeto ou de dentro de `build/`.
+
+## Como rodar
+
+Precisa do CMake, de um compilador C++17 e do GLFW (no MinGW: `libglfw3.a` e `include/GLFW`). A partir da raiz do projeto:
+
+```
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/vila_do_chaves
+```
+
+Use **Release**: em Debug cada imagem demora vários segundos. No Windows com MinGW, acrescente `-G "MinGW Makefiles"` no primeiro comando e ponha `C:\mingw64\bin` no `PATH` (as DLLs do compilador ficam lá).
+
+Também dá para gravar a imagem sem abrir a janela: `./build/vila_do_chaves render imagem.ppm [modo]`, com modo `perspectiva`, `ortografica`, `cavaleira`, `cabinet`, `1ponto`, `2pontos`, `3pontos` ou `topo`.
+
+### A janela
+
+À esquerda fica a imagem do ray casting (500 x 500), com a faixa de botões das projeções e do zoom em cima. À direita fica o painel de edição.
+
+| Ação | Como |
+|---|---|
+| Andar / subir e descer | W A S D / Q e E |
+| Projeção | teclas 1 a 8 ou os botões de cima |
+| Zoom | + e - ou os botões de cima |
+| Selecionar (pick) | clique no objeto: ele ganha um contorno amarelo e o painel mostra nome, ponto, normal, distância, deslocamento e cor |
+| Objeto inteiro ou só a peça | botões INTEIRO / SÓ ESTA PEÇA (peças com o mesmo começo de nome, antes do `:` ou do ` (`, formam um objeto) |
+| Mover (translação) | botões X- X+ Y- Y+ Z- Z+, ou setas (x e z) e Page Up / Page Down (y); passo 0,1, 0,5 ou 1 |
+| Voltar ao lugar | botão VOLTAR AO LUGAR |
+| Cor | barras R, G e B (0 a 255): clique ou arraste; a cor vale na hora. Os quadradinhos são atalhos; COR ORIGINAL volta ao material. Ao selecionar, as barras começam com a cor do objeto no ponto clicado |
+| Fechar | Esc |
+
+Espelho: a janela da direita da casa 72 e a folha da direita do portão são espelhos. Movendo **só a peça original**, o espelho anda refletido (o deslocamento `d` vira `d - 2(d·n)n`: no plano z = constante, só o z troca de sinal). Movendo o **objeto inteiro**, o plano do espelho anda junto e o espelho acompanha o resto.
+
+## Testes
+
+Programas em `tools/`, compilados sem a janela (sem `Display.cpp` nem `main.cpp`), a partir da raiz:
+
+```
+g++ -std=c++17 -O2 -pthread -Iinclude tools/cenario_test.cpp $(ls src/*/*.cpp | grep -v ui/Display.cpp | grep -v main.cpp) -o cenario_test
+./cenario_test
+```
+
+`cenario_test` confere os requisitos do cenário (primeiro octante, tipos de objeto, materiais, textura, transformações e luzes); `app_test` confere a interface, o movimento, o pick e a edição (mover, pintar, espelho); `projection_test` confere as projeções. `zoom_test` compila só com `src/camera/Camera.cpp`.
 
 ## Etapas
 

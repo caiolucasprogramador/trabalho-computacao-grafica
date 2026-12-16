@@ -51,6 +51,15 @@ private:
     std::vector<Entry> entries_;
 };
 
+// Em tela cheia a imagem é desenhada com a maior escala que cabe na janela, sem
+// esticar e centralizada (sobram faixas pretas). Esta função leva a posição do mouse
+// na janela para a posição dentro dessa área desenhada: x e y saem relativos ao
+// canto dela e width e height saem com o tamanho dela, prontos para o mouseToPixel.
+// Se a imagem tem a mesma proporção da janela, nada muda.
+void mouseInDrawnImage(double mouseX, double mouseY, int windowWidth, int windowHeight,
+                       int imageWidth, int imageHeight, double& x, double& y, int& width,
+                       int& height);
+
 // Converte a posição do mouse (como o GLFW informa: em coordenadas da janela,
 // (0, 0) no canto superior esquerdo) para o pixel da imagem renderizada.
 // A janela e a imagem podem ter tamanhos diferentes (por exemplo, telas com

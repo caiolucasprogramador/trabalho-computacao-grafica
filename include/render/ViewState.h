@@ -31,6 +31,9 @@ public:
     // O zoom atual é mantido.
     void setMode(ViewMode mode);
 
+    // Volta à vista inicial: perspectiva, câmera geral do pátio e zoom 1x.
+    void reset();
+
     // Zoom cumulativo: factor > 1 aproxima, 0 < factor < 1 afasta (ver Camera::zoom).
     void zoom(float factor);
 

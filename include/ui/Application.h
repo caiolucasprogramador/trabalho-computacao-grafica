@@ -8,6 +8,7 @@
 #include "ui/EditPanel.h"
 #include "ui/ObserverController.h"
 #include "ui/Picker.h"
+#include "transform/Matrix4.h"
 
 #include <string>
 #include <vector>
@@ -28,6 +29,10 @@ public:
     void onKey(char key) override;
     void onClick(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
     void onDrag(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
+    void onLook(double dx, double dy) override;
+    void onScroll(double amount) override;
+    void onHover(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
+    bool wantsText() const override { return focus_ >= 0; }
     std::string title() const override;
 
     // Clique já em pixel do quadro: botão do painel de cima, pick da cena ou
@@ -36,7 +41,28 @@ public:
     // Arrasto já em pixel do quadro: se o clique começou numa barra de cor,
     // o valor dela acompanha o mouse.
     void dragPixel(int px, int py);
+    // Mouse já em pixel do quadro, sem botão apertado: destaca o botão de cima sob o mouse
+    // e mostra na barra de status o que ele faz.
+    void hoverPixel(int px, int py);
+    // Gira a vista (botão direito + arrastar), com dx e dy em pixels.
+    void look(double dx, double dy);
+    // Zoom pela roda do mouse: cada "clique" da roda vale um passo do botão de zoom.
+    void scroll(double amount);
+
+    // Grava a cena (sem painéis, em qualidade total) no próximo "captura_NNN.ppm"
+    // livre dentro de folder (vazio = pasta atual). Devolve o caminho gravado, ou
+    // vazio se não conseguiu gravar.
+    std::string saveImage(const std::string& folder = "");
+
+    // Texto mostrado agora na barra de status (a mensagem passageira, a explicação do
+    // botão sob o mouse ou a posição da câmera).
+    std::string statusText() const;
+    int hoveredButton() const { return hover_; }
+
     void apply(const PanelClick& click);
+    // Volta a cena ao começo: todas as peças no lugar de origem (sem giro, escala nem
+    // cisalhamento) e com a cor original. A câmera e a seleção não mudam.
+    void resetScene();
     void applyEdit(const EditClick& click);
 
     // Tamanho do quadro inteiro (cena + painel de edição).
@@ -51,6 +77,19 @@ public:
     const std::string& lastPickText() const { return pickText_; }
     float moveStep() const { return moveStep_; }
 
+    // A aba aberta no painel de edição (mover, girar, escalar, cisalhar ou cor).
+    EditTab tab() const { return tab_; }
+    void setTab(EditTab tab);
+    // O texto dos campos da aba (o que foi digitado ou o valor inicial).
+    const std::vector<std::string>& fieldTexts(EditTab tab) const {
+        return fieldTexts_[static_cast<int>(tab)];
+    }
+    // Campo em que se está digitando (-1 = nenhum).
+    int focusedField() const { return focus_; }
+    // Centro do que está sendo editado agora (o centro da caixa que envolve as peças).
+    // Sem seleção, devolve (0, 0, 0).
+    Vector3 selectionCenter() const;
+
     // O que o painel de edição está mostrando agora.
     EditPanelState panelState() const;
 
@@ -64,10 +103,26 @@ public:
 private:
     // Monta o quadro: cena + contorno do selecionado + painéis.
     void compose();
+    // Uma tecla digitada num campo de texto (dígitos, '.', '-', '\b', '\n', '\t', 27).
+    void typeKey(char key);
+    // Lê um número de um campo de texto; false se estiver vazio ou mal escrito.
+    static bool parseNumber(const std::string& text, float& value);
+    // Aplica uma rotação, escala ou cisalhamento em todas as peças editadas, em torno
+    // do centro delas. false (com aviso na barra de status) se não tiver inversa.
+    bool applyLinearToEdited(const Matrix4& transform, const std::string& what);
+    // Aplica o que a aba aberta pede (usado pela tecla Enter).
+    void applyCurrentTab();
+    // Escurece a faixa de baixo da cena e escreve nela o statusText().
+    void drawStatusBar(Image& cena) const;
+    // Mostra uma mensagem na barra de status por alguns segundos.
+    void showToast(const std::string& text);
 
     static constexpr int kMovingStep = 3;  // resolução reduzida enquanto o observador anda
     static constexpr float kMaxFrameSeconds = 0.1f;
     static constexpr float kZoomStep = 1.25f;
+    static constexpr float kLookSensitivity = 0.0045f;  // radianos por pixel arrastado
+    static constexpr float kToastSeconds = 2.5f;
+    static constexpr float kTurnSpeed = 1.3f;  // radianos por segundo, nas setas
 
     int size_;
     Scene scene_;
@@ -81,6 +136,10 @@ private:
     bool lastWasCoarse_ = false;
     bool quickRender_ = false;   // depois de mexer num objeto: primeiro uma imagem rápida
     bool composeNeeded_ = true;  // o quadro precisa ser montado de novo
+    bool lookingNow_ = false;    // a vista está sendo girada neste quadro (render rápido)
+    int hover_ = -1;             // botão de cima sob o mouse (-1 = nenhum)
+    std::string toast_;          // mensagem passageira da barra de status
+    float toastSeconds_ = 0.0f;  // quanto tempo ainda falta para ela sumir
     std::string selectedName_;
     std::string pickText_;
 
@@ -91,5 +150,11 @@ private:
     float moveStep_ = 0.5f;
     bool wholeObject_ = true;  // editar o objeto inteiro (true) ou só a peça (false)
     Color chosenColor_;        // a cor das barras R, G, B
+    // Abas do painel de edição e os campos de texto de cada uma.
+    EditTab tab_ = EditTab::Move;
+    std::vector<std::string> fieldTexts_[kEditTabCount];
+    int focus_ = -1;           // campo em que se digita (-1 = nenhum)
+    bool fresh_ = false;       // o campo acabou de ser aberto: a primeira tecla troca o texto
+    bool moveEdited_ = false;  // a posição digitada (aba Mover) vale no lugar da posição atual
     int draggingChannel_ = -1; // barra que está sendo arrastada (0 = R, 1 = G, 2 = B; -1 = nenhuma)
 };

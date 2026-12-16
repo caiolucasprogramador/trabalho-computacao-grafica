@@ -24,6 +24,12 @@ Camera overviewCamera() {
 
 ViewState::ViewState() : camera_(overviewCamera()) {}
 
+void ViewState::reset() {
+    camera_ = overviewCamera();
+    zoomLevel_ = 1.0f;
+    setMode(ViewMode::Perspective);
+}
+
 void ViewState::setMode(ViewMode mode) {
     mode_ = mode;
     const Vector3 up(0.0f, 1.0f, 0.0f);

@@ -32,6 +32,10 @@ public:
     Vector3 transformVector(const Vector3& vector) const;
     Vector3 transformNormal(const Vector3& normal) const;
 
+    // Leva a caixa [minimo, maximo] por esta matriz: transforma os 8 cantos e
+    // devolve a menor caixa (alinhada aos eixos) que os contém.
+    void transformBox(Vector3& minimo, Vector3& maximo) const;
+
 private:
     std::array<float, 16> values_;
 };

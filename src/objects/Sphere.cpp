@@ -60,3 +60,9 @@ bool Sphere::intersect(const Ray& ray, float tMin, float tMax, HitRecord& hit) c
     hit.object = this;
     return true;
 }
+
+bool Sphere::bounds(Vector3& minimo, Vector3& maximo) const {
+    minimo = center_ - Vector3(radius_, radius_, radius_);
+    maximo = center_ + Vector3(radius_, radius_, radius_);
+    return true;
+}

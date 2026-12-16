@@ -1,6 +1,12 @@
 #include "ui/Application.h"
 
+#include "transform/Quaternion.h"
+#include "ui/PixelFont.h"
+
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <sstream>
@@ -20,12 +26,42 @@ Application::Application(int size) : size_(size) {
     for (std::size_t i = 0; i < scene_.objects().size(); ++i) {
         picker_.add(scene_.objects()[i], scene_.names()[i]);
     }
+    fieldTexts_[static_cast<int>(EditTab::Move)] = {"", "", ""};
+    fieldTexts_[static_cast<int>(EditTab::Rotate)] = {"0", "1", "0", "15"};  // eixo y, 15 graus
+    fieldTexts_[static_cast<int>(EditTab::Scale)] = {"1", "1", "1"};
+    fieldTexts_[static_cast<int>(EditTab::Shear)] = {"0", "0", "0", "0", "0", "0"};
+}
+
+// Um número com 2 casas, para os campos de texto.
+static std::string formatField(float value) {
+    std::ostringstream text;
+    text << std::fixed << std::setprecision(2) << value;
+    return text.str();
 }
 
 const Image& Application::frame(const MoveInput& input, float seconds) {
     const float dt = std::min(seconds, kMaxFrameSeconds);  // um quadro lento não vira um salto
-    const bool moving = input.any();
-    if (observer_.update(view_.camera(), input, dt)) {
+    // Digitando num campo, as teclas não andam nem giram a câmera.
+    const MoveInput keys = focus_ >= 0 ? MoveInput() : input;
+    if (keys.turning()) {
+        const float yaw = ((keys.turnRight ? 1.0f : 0.0f) - (keys.turnLeft ? 1.0f : 0.0f)) *
+                          kTurnSpeed * dt;
+        const float pitch = ((keys.turnUp ? 1.0f : 0.0f) - (keys.turnDown ? 1.0f : 0.0f)) *
+                            kTurnSpeed * dt;
+        if (ObserverController::look(view_.camera(), yaw, pitch)) {
+            dirty_ = true;
+        }
+    }
+    const bool moving = keys.any() || lookingNow_;
+    lookingNow_ = false;
+    if (toastSeconds_ > 0.0f) {
+        toastSeconds_ -= dt;
+        if (toastSeconds_ <= 0.0f) {
+            toast_.clear();
+            composeNeeded_ = true;  // a mensagem some
+        }
+    }
+    if (observer_.update(view_.camera(), keys, dt)) {
         dirty_ = true;
     }
 
@@ -94,8 +130,9 @@ void Application::compose() {
         }
     }
 
-    // 3) A faixa de botões de cima (modos e zoom).
-    ControlPanel::draw(cena, view_.mode());
+    // 3) A faixa de botões de cima (modos e zoom) e a barra de status de baixo.
+    ControlPanel::draw(cena, view_.mode(), hover_);
+    drawStatusBar(cena);
 
     // 4) O quadro: a cena à esquerda e o painel de edição à direita.
     image_.width = frameWidth();
@@ -107,6 +144,122 @@ void Application::compose() {
                   image_.pixels.begin() + static_cast<std::size_t>(y) * image_.width * 3);
     }
     EditPanel::draw(image_, size_, panelState());
+}
+
+std::string Application::statusText() const {
+    if (!toast_.empty()) {
+        return toast_;
+    }
+    if (focus_ >= 0) {
+        return "DIGITANDO: ENTER APLICA, TAB PROXIMO CAMPO, ESC CANCELA";
+    }
+    if (hover_ >= 0) {
+        return ControlPanel::tooltip(hover_);
+    }
+    const Vector3& eye = view_.camera().eye();
+    std::ostringstream text;
+    text << std::fixed << std::setprecision(1) << ViewState::name(view_.mode()) << "   ZOOM "
+         << std::setprecision(2) << view_.zoomLevel() << "X   OLHO (" << std::setprecision(1)
+         << eye.x << ", " << eye.y << ", " << eye.z << ")";
+    return text.str();
+}
+
+void Application::drawStatusBar(Image& cena) const {
+    constexpr int kBarHeight = 15;
+    const int top = cena.height - kBarHeight;
+    // Escurece o que já está desenhado (a barra continua deixando a cena aparecer).
+    for (int y = top; y < cena.height; ++y) {
+        for (int x = 0; x < cena.width; ++x) {
+            unsigned char* pixel = &cena.pixels[(static_cast<std::size_t>(y) * cena.width + x) * 3];
+            for (int c = 0; c < 3; ++c) {
+                pixel[c] = static_cast<unsigned char>(pixel[c] * 25 / 100 + 8);
+            }
+        }
+    }
+    static const unsigned char kTexto[3] = {235, 235, 240};
+    static const unsigned char kAviso[3] = {255, 225, 0};
+    PixelFont::drawText(cena, 6, top + 4, PixelFont::toPanelText(statusText()),
+                        toast_.empty() ? kTexto : kAviso, 1);
+}
+
+void Application::showToast(const std::string& text) {
+    toast_ = text;
+    toastSeconds_ = kToastSeconds;
+    composeNeeded_ = true;
+}
+
+void Application::hoverPixel(int px, int py) {
+    const int index = px < size_ ? ControlPanel::buttonAt(px, py, size_) : -1;
+    if (index != hover_) {
+        hover_ = index;
+        composeNeeded_ = true;  // só o quadro muda; a cena não precisa ser refeita
+    }
+}
+
+void Application::onHover(double mouseX, double mouseY, int windowWidth, int windowHeight) {
+    int px = 0;
+    int py = 0;
+    if (mouseToPixel(mouseX, mouseY, windowWidth, windowHeight, frameWidth(), frameHeight(), px,
+                     py)) {
+        hoverPixel(px, py);
+    } else {
+        hoverPixel(-1, -1);
+    }
+}
+
+void Application::look(double dx, double dy) {
+    // Arrastar para a direita vira a vista para a direita; arrastar para cima, para cima.
+    const float yaw = static_cast<float>(dx) * kLookSensitivity;
+    const float pitch = static_cast<float>(-dy) * kLookSensitivity;
+    if (ObserverController::look(view_.camera(), yaw, pitch)) {
+        dirty_ = true;
+        lookingNow_ = true;
+    }
+}
+
+void Application::onLook(double dx, double dy) {
+    look(dx, dy);
+}
+
+void Application::scroll(double amount) {
+    if (amount == 0.0) {
+        return;
+    }
+    const double limited = std::max(-5.0, std::min(5.0, amount));
+    view_.zoom(static_cast<float>(std::pow(static_cast<double>(kZoomStep), limited)));
+    dirty_ = true;
+}
+
+void Application::onScroll(double amount) {
+    scroll(amount);
+}
+
+std::string Application::saveImage(const std::string& folder) {
+    // Procura o primeiro nome livre: captura_001.ppm, captura_002.ppm, ...
+    std::string path;
+    for (int number = 1; number < 10000; ++number) {
+        std::ostringstream name;
+        name << folder << (folder.empty() || folder.back() == '/' ? "" : "/") << "captura_"
+             << std::setw(3) << std::setfill('0') << number << ".ppm";
+        if (!std::ifstream(name.str()).good()) {
+            path = name.str();
+            break;
+        }
+    }
+    if (path.empty()) {
+        showToast("NAO FOI POSSIVEL SALVAR A IMAGEM");
+        return "";
+    }
+
+    // Qualidade total e sem painéis: só a cena, como o comando "render" faz.
+    const Image full = Renderer::render(scene_, view_.camera(), size_, size_, 1);
+    if (!full.savePpm(path)) {
+        showToast("NAO FOI POSSIVEL SALVAR A IMAGEM");
+        return "";
+    }
+    std::cout << "Imagem salva em " << path << '\n';
+    showToast("IMAGEM SALVA: " + path);
+    return path;
 }
 
 std::vector<int> Application::editedObjects() const {
@@ -125,6 +278,8 @@ EditPanelState Application::panelState() const {
     EditPanelState state;
     state.step = moveStep_;
     state.wholeObject = wholeObject_;
+    state.tab = tab_;
+    state.focusField = focus_;
     if (selected_ < 0) {
         return state;
     }
@@ -145,10 +300,50 @@ EditPanelState Application::panelState() const {
         state.colorIndex = EditPanel::paletteIndex(objeto.color());
     }
     state.inheritsColor = !objeto.hasOwnColor() && objeto.paintMaterial() != nullptr;
+
+    state.hasTransform = objeto.hasLinear();
+    state.fieldText = fieldTexts_[static_cast<int>(tab_)];
+    if (tab_ == EditTab::Move && !moveEdited_) {
+        // Sem nada digitado, os campos mostram onde o objeto está agora.
+        const Vector3 center = selectionCenter();
+        state.fieldText = {formatField(center.x), formatField(center.y), formatField(center.z)};
+    }
+    if (tab_ == EditTab::Rotate) {
+        // O quatérnio q = (x, y, z, w) = (eixo * sen(a/2), cos(a/2)) dos campos de cima.
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Rotate)];
+        float ax = 0.0f, ay = 0.0f, az = 0.0f, graus = 0.0f;
+        if (parseNumber(f[0], ax) && parseNumber(f[1], ay) && parseNumber(f[2], az) &&
+            parseNumber(f[3], graus) && Vector3(ax, ay, az).length() > 1e-6f) {
+            const Quaternion q = Quaternion::fromAxisAngle(Vector3(ax, ay, az).normalized(),
+                                                           graus * 3.14159265f / 180.0f);
+            state.preview = "Q = (" + formatField(q.x) + ", " + formatField(q.y) + ", " +
+                            formatField(q.z) + ", " + formatField(q.w) + ")";
+        } else {
+            state.preview = "EIXO OU ÂNGULO INVÁLIDO";
+        }
+    }
     return state;
 }
 
 void Application::onKey(char key) {
+    if (focus_ >= 0) {
+        typeKey(key);
+        return;
+    }
+    if (key == '0') {
+        view_.reset();
+        dirty_ = true;
+        showToast("VISTA INICIAL");
+        return;
+    }
+    if (key == 'p') {
+        saveImage();
+        return;
+    }
+    if (key == 'r') {
+        apply(ControlPanel::buttonClick(ControlPanel::kButtonCount - 1));
+        return;
+    }
     if (key >= '1' && key < '1' + 8) {
         apply(ControlPanel::buttonClick(key - '1'));
         return;
@@ -187,8 +382,29 @@ void Application::apply(const PanelClick& click) {
         case PanelClick::Kind::ZoomOut:
             view_.zoom(1.0f / kZoomStep);
             break;
+        case PanelClick::Kind::ResetScene:
+            resetScene();
+            break;
     }
     dirty_ = true;
+}
+
+void Application::resetScene() {
+    // Todas as peças: posição, giro, escala, cisalhamento e cor voltam ao original.
+    for (int i = 0; i < scene_.objectCount(); ++i) {
+        scene_.editable(i).resetPosition();
+        scene_.editable(i).resetColor();
+    }
+    moveEdited_ = false;
+    focus_ = -1;
+    draggingChannel_ = -1;
+    // Os campos de giro, escala e cisalhamento voltam aos valores iniciais.
+    fieldTexts_[static_cast<int>(EditTab::Rotate)] = {"0", "1", "0", "15"};
+    fieldTexts_[static_cast<int>(EditTab::Scale)] = {"1", "1", "1"};
+    fieldTexts_[static_cast<int>(EditTab::Shear)] = {"0", "0", "0", "0", "0", "0"};
+    std::cout << "Cena resetada: tudo voltou ao lugar e à cor original\n";
+    showToast("CENA RESETADA");
+    composeNeeded_ = true;
 }
 
 void Application::applyEdit(const EditClick& click) {
@@ -203,12 +419,98 @@ void Application::applyEdit(const EditClick& click) {
     if (click.action == EditAction::Deselect) {
         selected_ = -1;
         selectedName_.clear();
+        moveEdited_ = false;
         composeNeeded_ = true;
         return;
     }
     if (click.action == EditAction::SelectWhole || click.action == EditAction::SelectPiece) {
         wholeObject_ = click.action == EditAction::SelectWhole;
+        moveEdited_ = false;
         composeNeeded_ = true;  // muda só o contorno e o painel
+        return;
+    }
+
+    if (click.action == EditAction::SetTab) {
+        setTab(click.tab);
+        return;
+    }
+    if (click.action == EditAction::FocusField) {
+        if (click.field < 0 || click.field >= EditPanel::fieldCount(tab_)) {
+            return;
+        }
+        if (tab_ == EditTab::Move && !moveEdited_) {
+            // Começa a digitar a partir da posição atual.
+            const Vector3 center = selectionCenter();
+            fieldTexts_[static_cast<int>(EditTab::Move)] = {formatField(center.x),
+                                                            formatField(center.y),
+                                                            formatField(center.z)};
+            moveEdited_ = true;
+        }
+        focus_ = click.field;
+        fresh_ = true;
+        composeNeeded_ = true;
+        return;
+    }
+
+    // Rotação (quatérnio), escala e cisalhamento: viram uma matriz aplicada ao objeto.
+    if (click.action == EditAction::RotateApply || click.action == EditAction::RotateAxis) {
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Rotate)];
+        float ax = 0.0f, ay = 0.0f, az = 0.0f, graus = 0.0f;
+        if (!parseNumber(f[3], graus)) {
+            showToast("ANGULO INVALIDO");
+            return;
+        }
+        Vector3 axis;
+        if (click.action == EditAction::RotateAxis) {
+            axis = click.direction;  // um eixo do mundo: X, Y ou Z, no sentido - ou +
+        } else {
+            if (!parseNumber(f[0], ax) || !parseNumber(f[1], ay) || !parseNumber(f[2], az)) {
+                showToast("EIXO INVALIDO");
+                return;
+            }
+            axis = Vector3(ax, ay, az);
+        }
+        if (axis.length() < 1e-6f) {
+            showToast("O EIXO NAO PODE SER NULO");
+            return;
+        }
+        // q = (eixo * sen(a/2), cos(a/2)): o quatérnio da rotação de "graus" em torno do eixo.
+        const Quaternion q = Quaternion::fromAxisAngle(axis.normalized(), graus * 3.14159265f / 180.0f);
+        if (applyLinearToEdited(Matrix4::rotation(q), "Girou " + formatField(graus) + " graus")) {
+            showToast("GIRO APLICADO (QUATERNIO)");
+        }
+        return;
+    }
+    if (click.action == EditAction::ScaleApply || click.action == EditAction::ScaleUniform) {
+        float sx = click.factor, sy = click.factor, sz = click.factor;
+        if (click.action == EditAction::ScaleApply) {
+            const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Scale)];
+            if (!parseNumber(f[0], sx) || !parseNumber(f[1], sy) || !parseNumber(f[2], sz)) {
+                showToast("FATOR DE ESCALA INVALIDO");
+                return;
+            }
+        }
+        if (std::fabs(sx) < 0.01f || std::fabs(sy) < 0.01f || std::fabs(sz) < 0.01f) {
+            showToast("FATOR DE ESCALA PERTO DE ZERO: NAO APLICADO");
+            return;
+        }
+        if (applyLinearToEdited(Matrix4::scale(Vector3(sx, sy, sz)), "Escalou")) {
+            showToast("ESCALA APLICADA");
+        }
+        return;
+    }
+    if (click.action == EditAction::ShearApply) {
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Shear)];
+        float v[6] = {};
+        for (int i = 0; i < 6; ++i) {
+            if (!parseNumber(f[i], v[i])) {
+                showToast("FATOR DE CISALHAMENTO INVALIDO");
+                return;
+            }
+        }
+        if (applyLinearToEdited(Matrix4::shear(v[0], v[1], v[2], v[3], v[4], v[5]), "Cisalhou")) {
+            showToast("CISALHAMENTO APLICADO");
+        }
         return;
     }
 
@@ -221,13 +523,29 @@ void Application::applyEdit(const EditClick& click) {
         if (click.channel == 2) chosenColor_.b = click.value;
     }
 
+    // O deslocamento de um Move (botão ou seta) ou de um MoveTo (posição digitada).
+    Vector3 delta = click.direction * moveStep_;
+    if (click.action == EditAction::MoveTo) {
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Move)];
+        float x = 0.0f, y = 0.0f, z = 0.0f;
+        if (moveEdited_ && (!parseNumber(f[0], x) || !parseNumber(f[1], y) || !parseNumber(f[2], z))) {
+            showToast("COORDENADA INVALIDA");
+            return;
+        }
+        const Vector3 center = selectionCenter();
+        delta = moveEdited_ ? Vector3(x, y, z) - center : Vector3(0.0f, 0.0f, 0.0f);
+    }
+    if (click.action == EditAction::Move || click.action == EditAction::MoveTo ||
+        click.action == EditAction::ResetPosition) {
+        moveEdited_ = false;  // o centro mudou: os campos voltam a mostrar a posição atual
+    }
+
     // Todas as peças que estão sendo editadas (o objeto inteiro ou só a peça).
     const std::vector<int> editados = editedObjects();
     for (int k = 0; k < (int)editados.size(); k++) {
         EditableObject& objeto = scene_.editable(editados[k]);
 
-        if (click.action == EditAction::Move) {
-            const Vector3 delta = click.direction * moveStep_;
+        if (click.action == EditAction::Move || click.action == EditAction::MoveTo) {
             // Um espelho cujo original também está sendo movido: quem anda é o
             // plano do espelho (assim o espelho anda igual ao resto do objeto).
             bool originalJunto = false;
@@ -257,7 +575,7 @@ void Application::applyEdit(const EditClick& click) {
     // Conta o que aconteceu no terminal.
     const std::string alvo = wholeObject_ ? Scene::groupName(selectedName_) + " (objeto inteiro)"
                                           : selectedName_;
-    if (click.action == EditAction::Move) {
+    if (click.action == EditAction::Move || click.action == EditAction::MoveTo) {
         const Vector3 d = scene_.editable(selected_).totalOffset();
         std::cout << "Moveu " << alvo << ": deslocamento agora (" << d.x << ", " << d.y << ", "
                   << d.z << ")\n";
@@ -317,6 +635,7 @@ void Application::dragPixel(int px, int py) {
 
 void Application::clickPixel(int px, int py) {
     draggingChannel_ = -1;
+    focus_ = -1;  // clicar fora de um campo fecha a digitação (FocusField abre de novo)
 
     // À direita da cena: painel de edição.
     if (px >= size_) {
@@ -339,6 +658,7 @@ void Application::clickPixel(int px, int py) {
     pick_ = picker_.pick(view_.camera(), px, py, size_, size_);
     selected_ = pick_.found ? pick_.index : -1;
     selectedName_ = pick_.found ? pick_.name : "";
+    moveEdited_ = false;
     if (selected_ >= 0) {
         offsetAtPick_ = scene_.editable(selected_).totalOffset();
         // As barras começam com a cor que o objeto tem no ponto clicado: a
@@ -364,4 +684,138 @@ std::string Application::title() const {
         text << " | Selecionado: " << selectedName_;
     }
     return text.str();
+}
+
+// ---------------------------------------------------------------------- abas e campos
+
+void Application::setTab(EditTab tab) {
+    tab_ = tab;
+    focus_ = -1;
+    moveEdited_ = false;
+    composeNeeded_ = true;
+}
+
+Vector3 Application::selectionCenter() const {
+    if (selected_ < 0) {
+        return Vector3(0.0f, 0.0f, 0.0f);
+    }
+    bool any = false;
+    Vector3 minimo(0.0f, 0.0f, 0.0f);
+    Vector3 maximo(0.0f, 0.0f, 0.0f);
+    for (int i : editedObjects()) {
+        Vector3 lo;
+        Vector3 hi;
+        if (!scene_.editable(i).bounds(lo, hi)) {
+            continue;
+        }
+        if (!any) {
+            minimo = lo;
+            maximo = hi;
+            any = true;
+        } else {
+            minimo = Vector3(std::fmin(minimo.x, lo.x), std::fmin(minimo.y, lo.y),
+                             std::fmin(minimo.z, lo.z));
+            maximo = Vector3(std::fmax(maximo.x, hi.x), std::fmax(maximo.y, hi.y),
+                             std::fmax(maximo.z, hi.z));
+        }
+    }
+    if (!any) {
+        return scene_.editable(selected_).totalOffset();  // sem caixa: o deslocamento
+    }
+    return (minimo + maximo) * 0.5f;
+}
+
+bool Application::parseNumber(const std::string& text, float& value) {
+    if (text.empty()) {
+        return false;
+    }
+    std::string fixed = text;
+    std::replace(fixed.begin(), fixed.end(), ',', '.');
+    char* end = nullptr;
+    const float parsed = std::strtof(fixed.c_str(), &end);
+    if (end == fixed.c_str() || *end != '\0' || !std::isfinite(parsed)) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
+void Application::typeKey(char key) {
+    std::string& text = fieldTexts_[static_cast<int>(tab_)][focus_];
+    composeNeeded_ = true;
+
+    if (key == 27) {  // Esc: sai do campo, mantendo o que foi digitado
+        focus_ = -1;
+        return;
+    }
+    if (key == '\n') {  // Enter: aplica o que a aba pede
+        focus_ = -1;
+        applyCurrentTab();
+        return;
+    }
+    if (key == '\t') {  // Tab: próximo campo
+        focus_ = (focus_ + 1) % EditPanel::fieldCount(tab_);
+        fresh_ = true;
+        return;
+    }
+    if (key == '\b') {
+        if (fresh_) {
+            text.clear();
+            fresh_ = false;
+        } else if (!text.empty()) {
+            text.pop_back();
+        }
+        moveEdited_ = moveEdited_ || tab_ == EditTab::Move;
+        return;
+    }
+
+    if (key == ',') key = '.';
+    const bool digit = key >= '0' && key <= '9';
+    const bool point = key == '.';
+    const bool minus = key == '-';
+    if (!digit && !point && !minus) {
+        return;  // as outras teclas não escrevem nada
+    }
+    if (fresh_) {  // a primeira tecla troca o texto antigo
+        text.clear();
+        fresh_ = false;
+    }
+    if (static_cast<int>(text.size()) >= EditPanel::FIELD_CHARS) return;
+    if (point && text.find('.') != std::string::npos) return;
+    if (minus && !text.empty()) return;
+    text += key;
+    moveEdited_ = moveEdited_ || tab_ == EditTab::Move;
+}
+
+void Application::applyCurrentTab() {
+    EditClick click;
+    switch (tab_) {
+        case EditTab::Move: click.action = EditAction::MoveTo; break;
+        case EditTab::Rotate: click.action = EditAction::RotateApply; break;
+        case EditTab::Scale: click.action = EditAction::ScaleApply; break;
+        case EditTab::Shear: click.action = EditAction::ShearApply; break;
+        case EditTab::Color: return;
+    }
+    applyEdit(click);
+}
+
+bool Application::applyLinearToEdited(const Matrix4& transform, const std::string& what) {
+    const Vector3 pivot = selectionCenter();  // calculado antes: o mesmo para todas as peças
+    try {
+        for (int i : editedObjects()) {
+            scene_.editable(i).applyLinear(transform, pivot);
+        }
+    } catch (const std::invalid_argument&) {
+        showToast("TRANSFORMACAO SEM INVERSA: NAO APLICADA");
+        return false;
+    }
+    const std::string alvo = wholeObject_ ? Scene::groupName(selectedName_) + " (objeto inteiro)"
+                                          : selectedName_;
+    std::cout << what << ": " << alvo << ", em torno de (" << pivot.x << ", " << pivot.y << ", "
+              << pivot.z << ")\n";
+    moveEdited_ = false;
+    dirty_ = true;
+    quickRender_ = true;
+    composeNeeded_ = true;
+    return true;
 }

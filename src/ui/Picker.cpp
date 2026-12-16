@@ -79,3 +79,24 @@ bool mouseToPixel(double mouseX, double mouseY, int windowWidth, int windowHeigh
     }
     return true;
 }
+
+void mouseInDrawnImage(double mouseX, double mouseY, int windowWidth, int windowHeight,
+                       int imageWidth, int imageHeight, double& x, double& y, int& width,
+                       int& height) {
+    x = mouseX;
+    y = mouseY;
+    width = windowWidth;
+    height = windowHeight;
+    if (imageWidth <= 0 || imageHeight <= 0 || windowWidth <= 0 || windowHeight <= 0) {
+        return;
+    }
+    const double scaleX = static_cast<double>(windowWidth) / imageWidth;
+    const double scaleY = static_cast<double>(windowHeight) / imageHeight;
+    const double scale = scaleX < scaleY ? scaleX : scaleY;
+    const double drawnWidth = imageWidth * scale;
+    const double drawnHeight = imageHeight * scale;
+    x = mouseX - (windowWidth - drawnWidth) / 2.0;
+    y = mouseY - (windowHeight - drawnHeight) / 2.0;
+    width = static_cast<int>(drawnWidth + 0.5);
+    height = static_cast<int>(drawnHeight + 0.5);
+}

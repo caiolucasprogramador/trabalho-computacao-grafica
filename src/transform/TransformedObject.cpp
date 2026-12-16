@@ -20,3 +20,11 @@ bool TransformedObject::intersect(const Ray& ray, float tMin, float tMax,
     hit.object = this;
     return true;
 }
+
+bool TransformedObject::bounds(Vector3& minimo, Vector3& maximo) const {
+    if (!object_.bounds(minimo, maximo)) {
+        return false;
+    }
+    objectToWorld_.transformBox(minimo, maximo);
+    return true;
+}

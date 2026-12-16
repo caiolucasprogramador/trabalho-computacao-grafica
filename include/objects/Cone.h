@@ -16,6 +16,7 @@ public:
 
     bool intersect(const Ray& ray, float tMin, float tMax,
                    HitRecord& hit) const override;
+    bool bounds(Vector3& minimo, Vector3& maximo) const override;
 
     const Vector3& baseCenter() const { return baseCenter_; }
     const Vector3& apex() const { return apex_; }

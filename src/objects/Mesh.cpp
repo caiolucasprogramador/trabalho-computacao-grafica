@@ -263,3 +263,12 @@ bool Mesh::intersectTriangle(const Ray& ray, const Triangle& tri, float tMin,
     hit.v = v;
     return true;
 }
+
+bool Mesh::bounds(Vector3& minimo, Vector3& maximo) const {
+    if (vertices_.empty()) {
+        return false;
+    }
+    minimo = boxMin_;
+    maximo = boxMax_;
+    return true;
+}

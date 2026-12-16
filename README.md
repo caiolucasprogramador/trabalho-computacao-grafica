@@ -118,6 +118,8 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 
 ### Além da lista
 - [x] Movimento do observador: W A S D para andar, Q para subir e E para descer - Caio
+- [x] Transformações básicas por objeto na interface (mover digitando coordenadas, girar por quatérnio, escalar e cisalhar) e giro da vista pelas setas - Caio
+- [x] Interface: girar a vista com o botão direito, zoom pela roda do mouse, botões com destaque e dica, barra de status, tecla 0 (vista inicial) e tecla P (salvar imagem) - Caio
 - [x] Painel de edição: mostra o pick, move (translação) e pinta o objeto selecionado com qualquer cor RGB; o espelho acompanha o original - Iuri
 
 ## Divisão de tarefas
@@ -216,14 +218,28 @@ Também dá para gravar a imagem sem abrir a janela: `./build/vila_do_chaves ren
 | Ação | Como |
 |---|---|
 | Andar / subir e descer | W A S D / Q e E |
-| Projeção | teclas 1 a 8 ou os botões de cima |
-| Zoom | + e - ou os botões de cima |
+| Girar a vista (sem sair do lugar) | setas do teclado (esquerda e direita viram, cima e baixo olham) ou botão direito do mouse apertado + arrastar |
+| Projeção | teclas 1 a 8 ou os botões de cima (passe o mouse sobre um botão e a barra de baixo explica o que ele faz) |
+| Zoom | + e -, roda do mouse ou os botões de cima |
+| Vista inicial | tecla 0 (perspectiva, câmera geral do pátio, zoom 1x) |
+| Salvar a imagem | tecla P: grava a cena em qualidade total em `captura_001.ppm`, `captura_002.ppm`, ... na pasta onde o programa foi aberto |
 | Selecionar (pick) | clique no objeto: ele ganha um contorno amarelo e o painel mostra nome, ponto, normal, distância, deslocamento e cor |
 | Objeto inteiro ou só a peça | botões INTEIRO / SÓ ESTA PEÇA (peças com o mesmo começo de nome, antes do `:` ou do ` (`, formam um objeto) |
-| Mover (translação) | botões X- X+ Y- Y+ Z- Z+, ou setas (x e z) e Page Up / Page Down (y); passo 0,1, 0,5 ou 1 |
-| Voltar ao lugar | botão VOLTAR AO LUGAR |
+| Abas do painel | MOVER, GIRAR, ESCALA, CISALHAR e COR: cada uma tem as transformações de um tipo, aplicadas ao objeto selecionado (inteiro ou só a peça) |
+| Mover (translação) | aba MOVER: botões X- X+ Y- Y+ Z- Z+ (passo 0,1, 0,5 ou 1), Shift + setas (x e z) e Page Up / Page Down (y); ou **digitar a posição do centro do objeto** nos campos X, Y, Z e apertar Enter (ou IR PARA A POSIÇÃO) |
+| Girar (quatérnio) | aba GIRAR: digite o eixo (x, y, z) e os graus e aperte Enter (ou GIRAR); o painel mostra o quatérnio `q = (eixo · sen(a/2), cos(a/2))`. Os botões X- X+ Y- Y+ Z- Z+ giram pelos graus digitados em torno de cada eixo. O objeto gira em torno do próprio centro |
+| Escalar | aba ESCALA: fatores em x, y e z (Enter ou APLICAR ESCALA), ou os atalhos -10%, +10%, X2 e X0.5 (escala uniforme, em torno do centro) |
+| Cisalhar | aba CISALHAR: seis fatores (XY, XZ, YX, YZ, ZX, ZY); por exemplo XY = 0,5 faz x ganhar 0,5 · y, inclinando o objeto. Fatores que deixam a matriz sem inversa são recusados |
+| Digitar num campo | clique no campo; dígitos, `.` (ou `,`) e `-` entram, Backspace apaga, Tab vai ao próximo campo, Enter aplica e Esc cancela (nesse momento as teclas de comando e W A S D ficam desligadas) |
+| Voltar ao lugar | botão VOLTAR AO LUGAR (desfaz posição, giro, escala e cisalhamento) |
+| Tela cheia | tecla F ou F11 (de novo para voltar): a imagem cresce sem esticar, com faixas pretas nas sobras, e o mouse continua acertando os botões e o pick |
+| Resetar a cena | botão RESET (último da faixa de cima) ou tecla R: todas as peças voltam ao lugar, sem giro, escala nem cisalhamento, e com a cor original; a câmera e a seleção ficam |
 | Cor | barras R, G e B (0 a 255): clique ou arraste; a cor vale na hora. Os quadradinhos são atalhos; COR ORIGINAL volta ao material. Ao selecionar, as barras começam com a cor do objeto no ponto clicado |
 | Fechar | Esc |
+
+As transformações se acumulam e valem para o objeto inteiro (todas as peças giram, escalam ou cisalham em torno do centro do conjunto). O giro, a escala e o cisalhamento são aplicados no raio, não nos vértices: o raio volta ao espaço do objeto pela matriz inversa e a normal usa a inversa transposta, a mesma ideia do `TransformedObject`. Um espelho continua seguindo só a translação do original.
+
+A barra escura no pé da cena mostra o modo, o zoom e a posição do olho; ela também avisa quando a imagem foi salva ou a vista voltou ao início.
 
 Espelho: a janela da direita da casa 72 e a folha da direita do portão são espelhos. Movendo **só a peça original**, o espelho anda refletido (o deslocamento `d` vira `d - 2(d·n)n`: no plano z = constante, só o z troca de sinal). Movendo o **objeto inteiro**, o plano do espelho anda junto e o espelho acompanha o resto.
 
@@ -236,7 +252,7 @@ g++ -std=c++17 -O2 -pthread -Iinclude tools/cenario_test.cpp $(ls src/*/*.cpp | 
 ./cenario_test
 ```
 
-`cenario_test` confere os requisitos do cenário (primeiro octante, tipos de objeto, materiais, textura, transformações e luzes); `app_test` confere a interface, o movimento, o pick e a edição (mover, pintar, espelho); `projection_test` confere as projeções. `zoom_test` compila só com `src/camera/Camera.cpp`.
+`cenario_test` confere os requisitos do cenário (primeiro octante, tipos de objeto, materiais, textura, transformações e luzes); `app_test` confere as transformações por objeto (caixa envolvente, giro, escala, cisalhamento, campos de texto) e a interface (girar a vista, roda do mouse, vista inicial, salvar imagem, destaque dos botões), o movimento, o pick e a edição (mover, pintar, espelho); `projection_test` confere as projeções. `zoom_test` compila só com `src/camera/Camera.cpp`.
 
 ## Etapas
 

@@ -42,6 +42,21 @@ const Button kButtons[ControlPanel::kButtonCount] = {
     {"PLAN", {PanelClick::Kind::SetMode, ViewMode::TopDown}},
     {"+", {PanelClick::Kind::ZoomIn, ViewMode::Perspective}},
     {"-", {PanelClick::Kind::ZoomOut, ViewMode::Perspective}},
+    {"RESET", {PanelClick::Kind::ResetScene, ViewMode::Perspective}},
+};
+
+const char* const kTooltips[ControlPanel::kButtonCount] = {
+    "PERSPECTIVA (TECLA 1): VISTA NORMAL COM PROFUNDIDADE",
+    "ORTOGRAFICA (TECLA 2): RAIOS PARALELOS, SEM PERSPECTIVA",
+    "OBLIQUA CAVALEIRA (TECLA 3): PROFUNDIDADE SEM ENCURTAR",
+    "OBLIQUA CABINET (TECLA 4): PROFUNDIDADE PELA METADE",
+    "1 PONTO DE FUGA (TECLA 5): VISTA DE FRENTE",
+    "2 PONTOS DE FUGA (TECLA 6): VISTA DE QUINA",
+    "3 PONTOS DE FUGA (TECLA 7): VISTA DE CIMA, EM ANGULO",
+    "PLANTA (TECLA 8): VISTA DE CIMA",
+    "ZOOM: APROXIMA (TECLA +, OU RODA DO MOUSE)",
+    "ZOOM: AFASTA (TECLA -, OU RODA DO MOUSE)",
+    "RESETAR A CENA (TECLA R): TUDO VOLTA AO LUGAR E A COR ORIGINAL",
 };
 
 void fillRect(Image& image, int x0, int y0, int x1, int y1, const unsigned char color[3]) {
@@ -84,10 +99,28 @@ const char* ControlPanel::label(int index) {
     return kButtons[index].label;
 }
 
-void ControlPanel::draw(Image& image, ViewMode activeMode) {
+const char* ControlPanel::tooltip(int index) {
+    return kTooltips[index];
+}
+
+int ControlPanel::buttonAt(int px, int py, int imageWidth) {
+    if (py < 0 || py >= kHeight || px < 0 || px >= imageWidth) {
+        return -1;
+    }
+    for (int i = 0; i < kButtonCount; ++i) {
+        if (px >= buttonLeft(i, imageWidth) && px < buttonLeft(i + 1, imageWidth)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void ControlPanel::draw(Image& image, ViewMode activeMode, int hoverIndex) {
     static const unsigned char kBar[3] = {20, 22, 30};
     static const unsigned char kButton[3] = {52, 58, 78};
     static const unsigned char kActive[3] = {200, 140, 40};
+    static const unsigned char kHover[3] = {88, 98, 130};
+    static const unsigned char kActiveHover[3] = {225, 165, 65};
     static const unsigned char kText[3] = {240, 240, 245};
 
     fillRect(image, 0, 0, image.width, kHeight, kBar);
@@ -96,7 +129,8 @@ void ControlPanel::draw(Image& image, ViewMode activeMode) {
         const int right = buttonLeft(i + 1, image.width);
         const bool active = kButtons[i].click.kind == PanelClick::Kind::SetMode &&
                             kButtons[i].click.mode == activeMode;
-        fillRect(image, left + 2, 2, right - 2, kHeight - 2, active ? kActive : kButton);
+        fillRect(image, left + 2, 2, right - 2, kHeight - 2, active ? (i == hoverIndex ? kActiveHover : kActive)
+                                           : (i == hoverIndex ? kHover : kButton));
 
         int length = 0;
         while (kButtons[i].label[length] != '\0') {

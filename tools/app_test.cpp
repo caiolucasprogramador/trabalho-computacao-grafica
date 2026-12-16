@@ -4,9 +4,16 @@
 //   g++ -std=c++17 -O2 -pthread -Iinclude tools/app_test.cpp $(ls src/*/*.cpp | grep -v ui/Display.cpp) -o app_test
 //   ./app_test [pasta_para_as_imagens]
 #include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
+#include "materials/Material.h"
+#include "objects/Mesh.h"
+#include "scene/EditableObject.h"
+#include "transform/Quaternion.h"
 #include "ui/Application.h"
 #include "ui/PixelFont.h"
 
@@ -105,10 +112,12 @@ void testPanel() {
     check(ControlPanel::hit(10, 5, width, click) && click.kind == PanelClick::Kind::SetMode &&
               click.mode == ViewMode::Perspective,
           "primeiro botão: perspectiva");
-    check(ControlPanel::hit(475, 5, width, click) && click.kind == PanelClick::Kind::ZoomOut,
-          "último botão: zoom out");
-    check(ControlPanel::hit(425, 5, width, click) && click.kind == PanelClick::Kind::ZoomIn,
-          "penúltimo botão: zoom in");
+    check(ControlPanel::hit(495, 5, width, click) && click.kind == PanelClick::Kind::ResetScene,
+          "último botão: resetar a cena");
+    check(ControlPanel::hit(430, 5, width, click) && click.kind == PanelClick::Kind::ZoomOut,
+          "penúltimo botão: zoom out");
+    check(ControlPanel::hit(385, 5, width, click) && click.kind == PanelClick::Kind::ZoomIn,
+          "antepenúltimo botão: zoom in");
     check(!ControlPanel::hit(10, ControlPanel::kHeight, width, click), "abaixo da faixa não é painel");
     check(!ControlPanel::hit(-1, 5, width, click), "fora da imagem não é painel");
 
@@ -229,9 +238,17 @@ int findName(const Scene& scene, const std::string& text) {
 void clickButton(Application& app, const std::string& label) {
     int x = 0;
     int y = 0;
+    // O botão pode estar em outra aba: abre as abas até achar.
     if (!EditPanel::findButton(app.panelState(), label, x, y)) {
-        check(false, "o painel tem o botão " + label);
-        return;
+        bool found = false;
+        for (int t = 0; t < kEditTabCount && !found; ++t) {
+            app.setTab(static_cast<EditTab>(t));
+            found = EditPanel::findButton(app.panelState(), label, x, y);
+        }
+        if (!found) {
+            check(false, "o painel tem o botão " + label);
+            return;
+        }
     }
     app.clickPixel(500 + x, y);
 }
@@ -459,6 +476,536 @@ void testEditing(const std::string& outDir) {
     }
 }
 
+// Direção da visada (unitária) da câmera.
+Vector3 viewDirection(const Camera& camera) {
+    return (-camera.w()).normalized();
+}
+
+// Deixa passar uns 3 segundos de quadros (cada quadro conta no máximo 0,1 s).
+void letToastPass(Application& app) {
+    const MoveInput none;
+    for (int i = 0; i < 30; ++i) {
+        app.frame(none, 0.1f);
+    }
+}
+
+void testInterface(const std::string& outDir) {
+    std::cout << "Interface: girar a vista, roda do mouse, vista inicial, salvar imagem, hover\n";
+
+    // --- girar a vista (botão direito + arrastar)
+    {
+        Camera camera = levelCamera();
+        const Vector3 eyeBefore = camera.eye();
+        check(!ObserverController::look(camera, 0.0f, 0.0f), "girar 0 não muda nada");
+        check(ObserverController::look(camera, 0.5f, 0.0f), "girar devolve true");
+        check(near((camera.eye() - eyeBefore).length(), 0.0f), "girar não tira o olho do lugar");
+        const Vector3 dir = viewDirection(camera);
+        check(dir.x > 0.4f && dir.z < 0.0f && near(dir.y, 0.0f), "yaw positivo vira para a direita (+x)");
+        check(near((camera.at() - camera.eye()).length(), 24.0f, 0.05f),
+              "a distância Eye-At é mantida");
+
+        ObserverController::look(camera, -0.5f, 0.0f);
+        check(near(viewDirection(camera).x, 0.0f) && near(viewDirection(camera).z, -1.0f),
+              "girar e desgirar volta à visada original");
+
+        ObserverController::look(camera, 0.0f, 0.3f);
+        check(viewDirection(camera).y > 0.25f, "pitch positivo olha para cima");
+        ObserverController::look(camera, 0.0f, 10.0f);
+        check(viewDirection(camera).y < 0.999f && viewDirection(camera).y > 0.99f,
+              "o olhar para cima é limitado (nunca vira de ponta-cabeça)");
+        check(camera.v().y > 0.0f, "o 'para cima' da imagem continua para cima");
+        ObserverController::look(camera, 0.0f, -20.0f);
+        check(viewDirection(camera).y < -0.99f && camera.v().y > 0.0f,
+              "o olhar para baixo também é limitado");
+
+        // Depois de girar, W anda na nova direção (no plano do chão).
+        camera = levelCamera();
+        ObserverController::look(camera, 3.14159265f / 2.0f, 0.0f);  // 90 graus para a direita
+        const ObserverController controller(10.0f);
+        MoveInput input;
+        input.forward = true;
+        const Vector3 before = camera.eye();
+        controller.update(camera, input, 0.5f);
+        check(near(camera.eye().x - before.x, 5.0f, 0.01f) && near(camera.eye().z - before.z, 0.0f, 0.01f),
+              "depois de girar 90 graus, W anda para +x");
+    }
+
+    Application app;
+    const MoveInput none;
+    app.frame(none, 0.016f);
+
+    // --- a Application usa o giro e renderiza rápido enquanto gira
+    {
+        const Vector3 before = viewDirection(app.view().camera());
+        app.onLook(100.0, -40.0);
+        const Vector3 after = viewDirection(app.view().camera());
+        check((after - before).length() > 0.1f, "onLook gira a vista da aplicação");
+        const Image& moving = app.frame(none, 0.016f);
+        check(moving.width == app.frameWidth(), "o quadro continua com o tamanho certo");
+        const Image& fine = app.frame(none, 0.016f);
+        check(fine.width == app.frameWidth(), "ao parar de girar, vem a imagem completa");
+    }
+
+    // --- roda do mouse
+    {
+        const float zoom = app.view().zoomLevel();
+        app.onScroll(1.0);
+        check(near(app.view().zoomLevel(), zoom * 1.25f, 1e-3f), "um clique da roda aproxima 1,25x");
+        app.onScroll(-1.0);
+        check(near(app.view().zoomLevel(), zoom, 1e-3f), "e um clique para trás desfaz");
+        app.onScroll(0.0);
+        check(near(app.view().zoomLevel(), zoom, 1e-3f), "roda parada não faz nada");
+        app.onScroll(1000.0);
+        check(app.view().zoomLevel() < zoom * 4000.0f, "uma rolagem enorme é limitada");
+        app.onKey('0');
+    }
+
+    // --- vista inicial
+    {
+        app.onKey('6');
+        app.onKey('+');
+        app.onLook(200.0, 0.0);
+        app.onKey('0');
+        const ViewState fresh;
+        check(app.view().mode() == ViewMode::Perspective, "0 volta à perspectiva");
+        check(near(app.view().zoomLevel(), 1.0f), "0 volta ao zoom 1x");
+        check(near((app.view().camera().eye() - fresh.camera().eye()).length(), 0.0f) &&
+                  near((app.view().camera().at() - fresh.camera().at()).length(), 0.0f),
+              "0 volta à câmera inicial");
+        check(app.statusText() == "VISTA INICIAL", "a barra de status avisa que voltou");
+    }
+
+    // --- hover nos botões de cima
+    {
+        letToastPass(app);
+        app.hoverPixel(250, 100);
+        check(app.hoveredButton() == -1, "mouse na cena: nenhum botão destacado");
+        check(app.statusText().find("PERSPECTIVA") == std::string::npos ||
+                  app.statusText().find("ZOOM") != std::string::npos,
+              "sem botão, a barra mostra o estado da câmera");
+        app.hoverPixel(5, 10);
+        check(app.hoveredButton() == 0, "mouse no primeiro botão: ele é o destacado");
+        check(app.statusText().find("TECLA 1") != std::string::npos,
+              "e a barra de status explica o botão");
+        app.hoverPixel(495, 10);
+        check(app.hoveredButton() == 10, "mouse no último botão (RESET)");
+        app.hoverPixel(600, 10);
+        check(app.hoveredButton() == -1, "mouse no painel de edição: nenhum botão");
+        check(ControlPanel::buttonAt(499, 25, 500) == 10 && ControlPanel::buttonAt(0, 26, 500) == -1 &&
+                  ControlPanel::buttonAt(-1, 5, 500) == -1,
+              "buttonAt respeita as bordas da faixa");
+        for (int i = 0; i < ControlPanel::kButtonCount; ++i) {
+            const std::string text = ControlPanel::tooltip(i);
+            bool drawable = !text.empty() && text.size() <= 80;
+            for (char c : text) {
+                drawable = drawable && PixelFont::hasGlyph(c);
+            }
+            check(drawable, std::string("a dica do botão ") + ControlPanel::label(i) +
+                                " cabe na barra e só usa letras da fonte");
+        }
+
+        // O destaque muda a imagem.
+        app.frame(none, 0.016f);
+        app.hoverPixel(-1, -1);
+        const Image plain = app.frame(none, 0.016f);
+        app.hoverPixel(5, 10);
+        const Image hover = app.frame(none, 0.016f);
+        check(plain.pixels != hover.pixels, "o botão sob o mouse aparece diferente");
+        app.hoverPixel(-1, -1);
+    }
+
+    // --- tela cheia: a imagem fica centralizada, sem esticar, e o mouse acompanha
+    {
+        // Janela 1920 x 1080 e imagem 760 x 500: escala 2,16, imagem de 1642 x 1080.
+        double x = 0, y = 0;
+        int w = 0, h = 0;
+        mouseInDrawnImage(1920.0 / 2.0, 1080.0 / 2.0, 1920, 1080, 760, 500, x, y, w, h);
+        int px = 0, py = 0;
+        check(w == 1642 && h == 1080 && mouseToPixel(x, y, w, h, 760, 500, px, py) &&
+                  (px == 379 || px == 380) && py == 250,
+              "o centro da tela cheia cai no centro da imagem");
+        check(!mouseToPixel(x - 1000.0, y, w, h, 760, 500, px, py),
+              "o mouse na faixa preta (à esquerda) não clica em nada");
+        mouseInDrawnImage(1918.0, 3.0, 1920, 1080, 760, 500, x, y, w, h);
+        check(!mouseToPixel(x, y, w, h, 760, 500, px, py), "e à direita do desenho também não");
+        mouseInDrawnImage(1920.0 - 140.0 - 2.0, 1080.0 - 2.0, 1920, 1080, 760, 500, x, y, w, h);
+        check(mouseToPixel(x, y, w, h, 760, 500, px, py) && px >= 758 && py >= 498,
+              "o canto de baixo à direita do desenho é o último pixel");
+        mouseInDrawnImage(300.0, 200.0, 760, 500, 760, 500, x, y, w, h);
+        check(x == 300.0 && y == 200.0 && w == 760 && h == 500,
+              "numa janela da mesma proporção nada muda");
+    }
+
+    // --- barra de status
+    {
+        letToastPass(app);
+        const std::string text = app.statusText();
+        check(text.find("PERSPECTIVA") != std::string::npos || text.find("Perspectiva") != std::string::npos,
+              "a barra de status mostra o modo");
+        check(text.find("OLHO") != std::string::npos, "e a posição do olho");
+        for (char c : PixelFont::toPanelText(text)) {
+            if (!PixelFont::hasGlyph(c)) {
+                check(false, std::string("a barra usa um caractere sem desenho: ") + c);
+            }
+        }
+    }
+
+    // --- salvar a imagem
+    {
+        const std::filesystem::path folder =
+            std::filesystem::temp_directory_path() / "vila_app_test_capturas";
+        std::filesystem::remove_all(folder);
+        std::filesystem::create_directories(folder);
+        const std::string first = app.saveImage(folder.string());
+        const std::string second = app.saveImage(folder.string());
+        check(!first.empty() && std::filesystem::exists(first), "P grava a primeira imagem");
+        check(!second.empty() && second != first && std::filesystem::exists(second),
+              "e a segunda não sobrescreve a primeira");
+        check(first.find("captura_001.ppm") != std::string::npos &&
+                  second.find("captura_002.ppm") != std::string::npos,
+              "os nomes são captura_001, captura_002, ...");
+        std::ifstream file(first, std::ios::binary);
+        std::string magic;
+        int width = 0;
+        int height = 0;
+        file >> magic >> width >> height;
+        check(magic == "P6" && width == 500 && height == 500,
+              "a imagem salva é só a cena (500 x 500, sem painéis)");
+        check(app.statusText().find("IMAGEM SALVA") != std::string::npos,
+              "a barra de status confirma que salvou");
+        check(app.saveImage((folder / "nao_existe").string()).empty(),
+              "pasta que não existe: devolve vazio, sem travar");
+        std::filesystem::remove_all(folder);
+    }
+
+    if (!outDir.empty()) {
+        app.onKey('0');
+        app.onLook(160.0, 30.0);
+        app.hoverPixel(5, 10);
+        app.frame(none, 0.016f);
+        app.frame(none, 0.016f).savePpm(outDir + "/app_interface.ppm");
+    }
+}
+
+// O número como os campos do painel mostram (2 casas).
+std::string formatCenter(float value) {
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.2f", value);
+    return text;
+}
+
+// Digita um texto no campo que está aberto (como a janela faria, tecla a tecla).
+void typeText(Application& app, const std::string& text) {
+    for (char c : text) {
+        app.onKey(c);
+    }
+}
+
+// Clica no campo i da aba aberta (pelo centro dele no painel).
+void clickField(Application& app, int field) {
+    // Os campos não aparecem na lista de botões: acha o ponto pelo desenho do painel
+    // testando um a um (a aba abre o campo certo quando o clique cai nele).
+    for (int y = 164; y < 340; y += 2) {
+        for (int x = 10; x < EditPanel::WIDTH - 8; x += 3) {
+            EditClick click;
+            if (EditPanel::hit(x, y, app.panelState(), click) &&
+                click.action == EditAction::FocusField && click.field == field) {
+                app.clickPixel(500 + x, y);
+                return;
+            }
+        }
+    }
+    check(false, "o painel tem o campo " + std::to_string(field));
+}
+
+void testTransforms(const std::string& outDir) {
+    std::cout << "Transformações por objeto (mover digitando, girar, escalar, cisalhar)\n";
+
+    // --- EditableObject sozinho, com uma caixa de 2 x 1 x 1 que começa na origem.
+    Material material(Color(0.5f, 0.5f, 0.5f), Color(0.5f, 0.5f, 0.5f), Color(0, 0, 0), 1.0f, nullptr);
+    Mesh box(&material);
+    box.addBox(Vector3(0, 0, 0), Vector3(2, 1, 1), 1.0f, 1.0f);
+    const Vector3 center(1.0f, 0.5f, 0.5f);
+    const Ray ray{Vector3(1.0f, 0.5f, 10.0f), Vector3(0.0f, 0.0f, -1.0f)};
+
+    {
+        EditableObject object(&box);
+        Vector3 lo, hi;
+        check(object.bounds(lo, hi) && near((lo - Vector3(0, 0, 0)).length(), 0.0f) &&
+                  near((hi - Vector3(2, 1, 1)).length(), 0.0f),
+              "a caixa envolvente do objeto sem transformação é a da malha");
+        HitRecord hit;
+        check(object.intersect(ray, 0.001f, 100.0f, hit) && near(hit.t, 9.0f),
+              "sem giro, o raio acerta a face z = 1 (t = 9)");
+
+        // Rotação de 90 graus em y em torno do centro (quatérnio).
+        const Quaternion q = Quaternion::fromAxisAngle(Vector3(0, 1, 0), 3.14159265f / 2.0f);
+        object.applyLinear(Matrix4::rotation(q), center);
+        check(object.hasLinear(), "depois de girar, o objeto guarda a transformação");
+        check(object.bounds(lo, hi) && near((lo - Vector3(0.5f, 0, -0.5f)).length(), 0.0f, 1e-3f) &&
+                  near((hi - Vector3(1.5f, 1, 1.5f)).length(), 0.0f, 1e-3f),
+              "girar 90 graus em y: a caixa de 2 x 1 vira 1 x 2 (em x e z), no mesmo centro");
+        check(object.intersect(ray, 0.001f, 100.0f, hit) && near(hit.t, 8.5f, 1e-3f),
+              "o raio agora acerta a face z = 1,5 (t = 8,5)");
+        check(near(hit.normal.z, 1.0f, 1e-3f) && near(hit.point.z, 1.5f, 1e-3f),
+              "a normal e o ponto de acerto acompanham o giro");
+
+        // Mais 90 graus: a caixa volta à orientação (virada 180 graus), mesmas medidas.
+        object.applyLinear(Matrix4::rotation(q), center);
+        check(object.bounds(lo, hi) && near((lo - Vector3(0, 0, 0)).length(), 0.0f, 1e-3f) &&
+                  near((hi - Vector3(2, 1, 1)).length(), 0.0f, 1e-3f),
+              "as rotações se acumulam (180 graus: mesma caixa)");
+
+        // Mover depois de girar.
+        object.move(Vector3(3, 0, 0));
+        check(object.bounds(lo, hi) && near(lo.x, 3.0f, 1e-3f), "mover depois de girar soma o deslocamento");
+
+        object.resetPosition();
+        check(!object.hasLinear() && object.bounds(lo, hi) && near(hi.x, 2.0f),
+              "VOLTAR AO LUGAR desfaz também o giro");
+    }
+    {
+        EditableObject object(&box);
+        object.applyLinear(Matrix4::scale(Vector3(2, 2, 2)), center);
+        Vector3 lo, hi;
+        check(object.bounds(lo, hi) && near((lo - Vector3(-1, -0.5f, -0.5f)).length(), 0.0f, 1e-3f) &&
+                  near((hi - Vector3(3, 1.5f, 1.5f)).length(), 0.0f, 1e-3f),
+              "escala 2 em torno do centro: o centro fica e as medidas dobram");
+        HitRecord hit;
+        check(object.intersect(ray, 0.001f, 100.0f, hit) && near(hit.t, 8.5f, 1e-3f),
+              "o raio acerta a face z = 1,5 da caixa escalada");
+    }
+    {
+        EditableObject object(&box);
+        object.applyLinear(Matrix4::shear(1, 0, 0, 0, 0, 0), center);  // x += y
+        Vector3 lo, hi;
+        check(object.bounds(lo, hi) && near(lo.x, -0.5f, 1e-3f) && near(hi.x, 2.5f, 1e-3f) &&
+                  near(lo.y, 0.0f, 1e-3f) && near(hi.y, 1.0f, 1e-3f),
+              "cisalhamento xy = 1 em torno do centro: x anda com y, y não muda");
+        bool refused = false;
+        try {
+            object.applyLinear(Matrix4::shear(1, 0, 1, 0, 0, 0), center);  // singular
+        } catch (const std::invalid_argument&) {
+            refused = true;
+        }
+        check(refused, "cisalhamento sem inversa é recusado");
+        check(object.bounds(lo, hi) && near(lo.x, -0.5f, 1e-3f), "e o objeto fica como estava");
+    }
+
+    // --- pela Application: o painel com abas e campos de texto
+    Application app(500);
+    const MoveInput none;
+    app.onKey('8');
+    app.frame(none, 0.016f);
+    const Window window = app.view().camera().window();
+    const float scale = 500.0f / (window.xmax - window.xmin);
+    app.clickPixel(static_cast<int>(250 + (10.9f - 16.0f) * scale), static_cast<int>(250 + (16.2f - 16.0f) * scale));
+    check(app.selectedName().find("Barril") != std::string::npos, "seleciona o barril");
+    const int barril = app.selectedIndex();
+    const Vector3 c0 = app.selectionCenter();
+    check(c0.x > 10.0f && c0.x < 12.0f && c0.z > 15.5f && c0.z < 17.0f, "o centro do barril fica onde ele está");
+
+    // abas
+    check(app.tab() == EditTab::Move, "o painel abre na aba Mover");
+    clickButton(app, "GIRAR");
+    check(app.tab() == EditTab::Rotate, "clicar em GIRAR abre a aba");
+    clickButton(app, "MOVER");
+    check(app.tab() == EditTab::Move && EditPanel::fieldCount(EditTab::Move) == 3, "e MOVER volta");
+
+    // digitar a posição
+    check(app.panelState().fieldText.size() == 3 && app.panelState().fieldText[0] == formatCenter(c0.x),
+          "sem digitar, os campos mostram a posição atual");
+    clickField(app, 0);
+    check(app.wantsText() && app.focusedField() == 0, "clicar num campo começa a digitação");
+    typeText(app, "20.5");
+    app.onKey('\t');
+    typeText(app, "3");
+    app.onKey('\t');
+    typeText(app, "-2,5");
+    check(app.panelState().fieldText[0] == "20.5" && app.panelState().fieldText[1] == "3" &&
+              app.panelState().fieldText[2] == "-2.5",
+          "os campos mostram o que foi digitado (a vírgula vira ponto)");
+    typeText(app, "pw");
+    check(app.panelState().fieldText[2] == "-2.5", "letras não entram no campo");
+    app.onKey('\n');
+    check(!app.wantsText(), "Enter fecha a digitação");
+    const Vector3 c1 = app.selectionCenter();
+    check(near(c1.x, 20.5f, 0.01f) && near(c1.y, 3.0f, 0.01f) && near(c1.z, -2.5f, 0.01f),
+          "Enter leva o centro do barril para (20,5; 3; -2,5)");
+    check(near(app.scene().editable(barril).totalOffset().x, 20.5f - c0.x, 0.01f),
+          "o deslocamento do barril é a diferença");
+    // Esc cancela, Backspace apaga
+    clickField(app, 1);
+    typeText(app, "9");
+    app.onKey('\b');
+    check(app.panelState().fieldText[1] == "", "Backspace apaga");
+    app.onKey(27);
+    check(!app.wantsText(), "Esc sai do campo");
+    clickButton(app, "VOLTAR AO LUGAR");
+    check(near((app.selectionCenter() - c0).length(), 0.0f, 0.01f), "VOLTAR AO LUGAR traz o centro de volta");
+    clickField(app, 0);
+    typeText(app, "abc");
+    check(app.panelState().fieldText[0] == formatCenter(c0.x), "só dígitos, ponto e sinal de menos entram");
+    app.onKey(27);
+    clickButton(app, "MOVER");
+
+    // girar pela aba
+    clickButton(app, "GIRAR");
+    check(app.panelState().preview.find("Q = (") == 0, "a aba Girar mostra o quatérnio");
+    const Vector3 beforeRotation = app.selectionCenter();
+    clickField(app, 3);
+    typeText(app, "90");
+    app.onKey('\n');
+    check(app.scene().editable(barril).hasLinear(), "Enter na aba Girar aplica o giro");
+    check(near((app.selectionCenter() - beforeRotation).length(), 0.0f, 0.02f),
+          "o centro do barril não anda ao girar (gira em torno do próprio centro)");
+    check(app.panelState().hasTransform, "o painel avisa que há giro");
+    clickButton(app, "X+");  // gira mais 90 em x
+    check(near((app.selectionCenter() - beforeRotation).length(), 0.0f, 0.05f), "os botões X+ Y+ Z+ também giram no lugar");
+    clickButton(app, "VOLTAR AO LUGAR");
+    check(!app.scene().editable(barril).hasLinear(), "VOLTAR AO LUGAR desfaz o giro");
+
+    // eixo nulo
+    clickField(app, 1);
+    typeText(app, "0");
+    app.onKey('\n');
+    check(app.statusText().find("EIXO") != std::string::npos && !app.scene().editable(barril).hasLinear(),
+          "eixo (0, 0, 0) é recusado");
+    clickField(app, 1);
+    typeText(app, "1");
+    app.onKey(27);
+
+    // escalar
+    clickButton(app, "ESCALA");
+    Vector3 lo, hi;
+    app.scene().editable(barril).bounds(lo, hi);
+    const float heightBefore = hi.y - lo.y;
+    clickButton(app, "X2");
+    app.scene().editable(barril).bounds(lo, hi);
+    check(near(hi.y - lo.y, 2.0f * heightBefore, 0.02f), "ESCALA X2 dobra a altura do barril");
+    check(near((app.selectionCenter() - beforeRotation).length(), 0.0f, 0.05f), "e ele cresce em torno do centro");
+    clickField(app, 0);
+    typeText(app, "0");
+    app.onKey('\n');
+    check(app.statusText().find("ZERO") != std::string::npos, "fator 0 é recusado");
+    clickButton(app, "VOLTAR AO LUGAR");
+
+    // cisalhar
+    clickButton(app, "CISALHAR");
+    check(EditPanel::fieldCount(EditTab::Shear) == 6, "a aba Cisalhar tem 6 campos");
+    clickField(app, 0);
+    typeText(app, "1");
+    app.onKey('\n');
+    check(app.scene().editable(barril).hasLinear(), "Enter na aba Cisalhar aplica o cisalhamento");
+    app.scene().editable(barril).bounds(lo, hi);
+    clickButton(app, "VOLTAR AO LUGAR");
+    Vector3 lo2, hi2;
+    app.scene().editable(barril).bounds(lo2, hi2);
+    check(hi.x - lo.x > hi2.x - lo2.x + 0.1f, "cisalhar xy = 1 alarga a caixa do barril em x");
+
+    // a imagem muda quando o objeto gira
+    clickButton(app, "GIRAR");
+    clickButton(app, "Y+");
+    app.frame(none, 0.016f);
+    const Image rotated = app.frame(none, 0.016f);
+    clickButton(app, "VOLTAR AO LUGAR");
+    app.frame(none, 0.016f);
+    const Image original = app.frame(none, 0.016f);
+    check(rotated.pixels != original.pixels, "girar o objeto muda a imagem");
+
+    // o objeto inteiro gira junto
+    clickButton(app, "GIRAR");
+    clickButton(app, "Y+");
+    bool all = true;
+    for (int i : app.scene().groupOf(barril)) {
+        all = all && app.scene().editable(i).hasLinear();
+    }
+    check(all, "o giro vale para todas as peças do objeto inteiro");
+    clickButton(app, "SÓ ESTA PEÇA");
+    clickButton(app, "VOLTAR AO LUGAR");
+    check(!app.scene().editable(barril).hasLinear(), "só esta peça: volta só ela");
+    for (int i : app.scene().groupOf(barril)) {
+        app.scene().editable(i).resetPosition();
+    }
+
+    // resetar a cena: mexe em vários objetos e volta tudo de uma vez
+    {
+        clickButton(app, "GIRAR");
+        clickButton(app, "Y+");
+        clickButton(app, "MOVER");
+        clickButton(app, "X+");
+        clickButton(app, "VERMELHO");
+        app.scene().editable(0).move(Vector3(1, 2, 3));
+        app.scene().editable(0).applyLinear(Matrix4::scale(Vector3(2, 2, 2)), Vector3(0, 0, 0));
+        app.scene().editable(5).setColor(Color(1, 0, 0));
+        check(app.scene().editable(barril).hasLinear() && app.scene().editable(barril).hasOwnColor(),
+              "antes de resetar, o barril está mexido");
+        app.onKey('r');
+        bool clean = true;
+        for (int i = 0; i < app.scene().objectCount(); ++i) {
+            const EditableObject& e = app.scene().editable(i);
+            clean = clean && !e.hasLinear() && !e.hasOwnColor() && near(e.offset().length(), 0.0f);
+        }
+        check(clean, "a tecla R devolve todas as peças ao lugar, sem giro e na cor original");
+        check(app.statusText() == "CENA RESETADA", "e avisa na barra de status");
+        check(app.selectedIndex() == barril, "a seleção continua");
+
+        app.scene().editable(barril).move(Vector3(2, 0, 0));
+        app.clickPixel(495, 10);  // o botão RESET da faixa de cima
+        check(near(app.scene().editable(barril).offset().length(), 0.0f), "o botão RESET também reseta");
+        check(ControlPanel::tooltip(ControlPanel::kButtonCount - 1)[0] != '\0', "o botão RESET tem dica");
+    }
+
+    // setas
+    {
+        Application nav(500);
+        nav.frame(none, 0.016f);
+        const Vector3 before = (-nav.view().camera().w()).normalized();
+        MoveInput arrows;
+        arrows.turnRight = true;
+        for (int i = 0; i < 5; ++i) nav.frame(arrows, 0.05f);
+        const Vector3 after = (-nav.view().camera().w()).normalized();
+        check((after - before).length() > 0.1f, "seta direita gira a vista");
+        check(near((nav.view().camera().eye() - ViewState().camera().eye()).length(), 0.0f),
+              "e não tira o olho do lugar");
+        arrows = MoveInput();
+        arrows.turnLeft = true;
+        for (int i = 0; i < 5; ++i) nav.frame(arrows, 0.05f);
+        check(near((-(nav.view().camera().w())).x, before.x, 0.01f), "seta esquerda desgira");
+        arrows = MoveInput();
+        arrows.turnUp = true;
+        for (int i = 0; i < 5; ++i) nav.frame(arrows, 0.05f);
+        check((-(nav.view().camera().w())).y > before.y + 0.05f, "seta para cima olha para cima");
+        // com um campo aberto, as setas não giram nem W anda
+        nav.onKey('8');
+        nav.clickPixel(250, 250);
+        nav.clickPixel(500 + 20, 180);
+        if (nav.wantsText()) {
+            const Vector3 eye = nav.view().camera().eye();
+            arrows = MoveInput();
+            arrows.forward = true;
+            arrows.turnLeft = true;
+            nav.frame(arrows, 0.05f);
+            check(near((nav.view().camera().eye() - eye).length(), 0.0f), "digitando, W não anda");
+        }
+    }
+
+    if (!outDir.empty()) {
+        Application shot(500);
+        shot.onKey('8');
+        shot.frame(none, 0.016f);
+        shot.clickPixel(static_cast<int>(250 + (10.9f - 16.0f) * scale), static_cast<int>(250 + (16.2f - 16.0f) * scale));
+        const char* tabs[4] = {"MOVER", "GIRAR", "ESCALA", "CISALHAR"};
+        for (int t = 0; t < 4; ++t) {
+            clickButton(shot, tabs[t]);
+            if (t == 0) { clickField(shot, 0); typeText(shot, "20.5"); }
+            if (t == 1) { clickField(shot, 3); typeText(shot, "45"); }
+            shot.frame(none, 0.016f);
+            shot.frame(none, 0.016f).savePpm(outDir + "/app_aba_" + std::to_string(t) + ".ppm");
+        }
+    }
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -466,6 +1013,8 @@ int main(int argc, char* argv[]) {
     testPanel();
     testApplication(argc > 1 ? argv[1] : "");
     testEditing(argc > 1 ? argv[1] : "");
+    testInterface(argc > 1 ? argv[1] : "");
+    testTransforms(argc > 1 ? argv[1] : "");
     std::cout << (failures == 0 ? "\nTodas as conferências passaram.\n"
                                 : "\nHá conferências que falharam.\n");
     return failures == 0 ? 0 : 1;

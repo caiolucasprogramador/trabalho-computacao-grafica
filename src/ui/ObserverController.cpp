@@ -1,5 +1,7 @@
 #include "ui/ObserverController.h"
 
+#include <algorithm>
+#include <cmath>
 #include <stdexcept>
 
 namespace {
@@ -53,5 +55,27 @@ bool ObserverController::update(Camera& camera, const MoveInput& input, float se
         return false;
     }
     camera.translate(delta);
+    return true;
+}
+
+bool ObserverController::look(Camera& camera, float yaw, float pitch) {
+    if (yaw == 0.0f && pitch == 0.0f) {
+        return false;
+    }
+
+    // A visada em dois ângulos: heading (para onde o nariz aponta no plano do chão,
+    // 0 = para -z, positivo = para a direita) e elevação (para cima ou para baixo).
+    const Vector3 view = -camera.w();
+    const float distance = (camera.at() - camera.eye()).length();
+    float heading = std::atan2(view.x, -view.z);
+    float elevation = std::asin(std::max(-1.0f, std::min(1.0f, view.y)));
+
+    heading += yaw;
+    elevation = std::max(-kMaxPitch, std::min(kMaxPitch, elevation + pitch));
+
+    const Vector3 forward(std::cos(elevation) * std::sin(heading), std::sin(elevation),
+                          -std::cos(elevation) * std::cos(heading));
+    const float reach = distance > 1e-3f ? distance : 1.0f;
+    camera.lookAt(camera.eye(), camera.eye() + forward * reach, Vector3(0.0f, 1.0f, 0.0f));
     return true;
 }

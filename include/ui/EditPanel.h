@@ -5,11 +5,30 @@
 #include "render/Renderer.h"
 
 #include <string>
+#include <vector>
+
+// As abas do painel de edição: uma por transformação básica, mais a cor.
+enum class EditTab {
+    Move,    // translação: botões e coordenadas digitadas
+    Rotate,  // rotação por quatérnio, em torno do centro do objeto
+    Scale,   // escala
+    Shear,   // cisalhamento
+    Color    // pintura
+};
+constexpr int kEditTabCount = 5;
 
 // O que um botão (ou uma tecla) do painel de edição pede.
 enum class EditAction {
     None,
     Move,           // mover o objeto selecionado na direção "direction"
+    MoveTo,         // mover o centro do objeto para as coordenadas digitadas
+    RotateApply,    // girar pelo eixo e pelo ângulo digitados (quatérnio)
+    RotateAxis,     // girar em torno do eixo "direction" (de -1 ou +1) pelo ângulo digitado
+    ScaleApply,     // escalar pelos três fatores digitados
+    ScaleUniform,   // escalar por igual em x, y e z pelo fator "factor"
+    ShearApply,     // cisalhar pelos seis valores digitados
+    SetTab,         // mostrar a aba "tab"
+    FocusField,     // começar a digitar no campo "field" da aba atual
     SetStep,        // trocar o tamanho do passo do movimento
     ResetPosition,  // voltar o objeto para o lugar de origem
     SetColor,       // pintar o objeto com a cor "colorIndex" da paleta (atalho)
@@ -27,6 +46,9 @@ struct EditClick {
     int colorIndex = -1;  // SetColor
     int channel = -1;     // SetChannel: 0 = R, 1 = G, 2 = B
     float value = 0.0f;   // SetChannel: o valor novo, de 0 a 1
+    EditTab tab = EditTab::Move;  // SetTab
+    int field = -1;       // FocusField: posição do campo na aba
+    float factor = 1.0f;  // ScaleUniform
 };
 
 // Tudo o que o painel mostra. Quem preenche é a Application.
@@ -45,6 +67,12 @@ struct EditPanelState {
     float step = 0.5f;     // passo atual do movimento
     bool wholeObject = true;  // editando o objeto inteiro (true) ou só a peça (false)
     int groupSize = 1;        // quantas peças tem o objeto inteiro
+
+    EditTab tab = EditTab::Move;           // a aba aberta
+    std::vector<std::string> fieldText;    // o texto de cada campo da aba aberta
+    int focusField = -1;                   // campo em que se está digitando (-1 = nenhum)
+    std::string preview;                   // linha de apoio da aba (por exemplo, o quatérnio)
+    bool hasTransform = false;             // o objeto já tem rotação, escala ou cisalhamento
 };
 
 // Painel de edição desenhado à direita da imagem renderizada (item 5: pick e
@@ -54,6 +82,13 @@ class EditPanel {
 public:
     static const int WIDTH = 260;     // largura do painel, em pixels
     static const int COLOR_COUNT = 8; // cores da paleta
+
+    // Quantos campos de texto tem a aba (Move: 3, Rotate: 4, Scale: 3, Shear: 6, Color: 0).
+    static int fieldCount(EditTab tab);
+    // Quantos caracteres cabem num campo.
+    static const int FIELD_CHARS = 10;
+    // Nome da aba, como aparece no painel.
+    static const char* tabName(EditTab tab);
 
     // Cor i da paleta (0 a COLOR_COUNT - 1) e o nome dela.
     static Color paletteColor(int i);

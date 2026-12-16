@@ -32,6 +32,10 @@ public:
     // O Picker não é dono do objeto: guarda só o endereço.
     void add(const Object* object, const std::string& name);
 
+    // Esquece todos os objetos registrados (para registrar de novo a lista nova
+    // da cena, depois de apagar as cópias espelhadas).
+    void clear() { entries_.clear(); }
+
     // Lança o raio pelo pixel (px, py) de uma imagem width x height
     // (pixel (0, 0) = canto superior esquerdo) e devolve o objeto mais próximo.
     PickResult pick(const Camera& camera, int px, int py, int width, int height) const;

@@ -17,12 +17,52 @@ Display::Display(int width, int height, const char* title) {
         throw std::runtime_error("Display: nao foi possivel inicializar o GLFW");
     }
 
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-    window_ = glfwCreateWindow(width, height, title, nullptr, nullptr);
+    // A imagem continua com width x height pixels (a cena é renderizada em
+    // 500 x 500); a janela só a MOSTRA maior: o run() estica cada pixel para
+    // caber na janela, sem deformar. Aqui escolhemos o maior tamanho que cabe na
+    // área livre da tela (sem a barra de tarefas), com a mesma proporção.
+    float escala = 1.0f;
+    int areaX = 0;
+    int areaY = 0;
+    int areaLargura = 0;
+    int areaAltura = 0;
+    GLFWmonitor* monitor = glfwGetPrimaryMonitor();
+    if (monitor != nullptr) {
+        glfwGetMonitorWorkarea(monitor, &areaX, &areaY, &areaLargura, &areaAltura);
+        // Deixa uma folga para a barra de título e as bordas da janela.
+        const float escalaX = 0.95f * static_cast<float>(areaLargura) / static_cast<float>(width);
+        const float escalaY = 0.88f * static_cast<float>(areaAltura) / static_cast<float>(height);
+        escala = escalaX < escalaY ? escalaX : escalaY;
+        if (escala < 1.0f) {
+            escala = 1.0f;  // nunca menor que o tamanho da imagem
+        }
+    }
+    const int larguraJanela = static_cast<int>(width * escala);
+    const int alturaJanela = static_cast<int>(height * escala);
+
+    // A janela pode ser redimensionada, mas sempre com a proporção da imagem.
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);  // só aparece depois de centralizada
+    window_ = glfwCreateWindow(larguraJanela, alturaJanela, title, nullptr, nullptr);
     if (window_ == nullptr) {
         glfwTerminate();
         throw std::runtime_error("Display: nao foi possivel criar a janela");
     }
+    glfwSetWindowAspectRatio(window_, width, height);
+    glfwSetWindowSizeLimits(window_, width / 2, height / 2, GLFW_DONT_CARE, GLFW_DONT_CARE);
+
+    // Centraliza a janela na área livre da tela (contando a barra de título).
+    if (monitor != nullptr) {
+        int bordaEsquerda = 0;
+        int bordaTopo = 0;
+        int bordaDireita = 0;
+        int bordaBaixo = 0;
+        glfwGetWindowFrameSize(window_, &bordaEsquerda, &bordaTopo, &bordaDireita, &bordaBaixo);
+        const int x = areaX + (areaLargura - larguraJanela) / 2;
+        const int y = areaY + bordaTopo + (areaAltura - bordaTopo - alturaJanela) / 2;
+        glfwSetWindowPos(window_, x, y);
+    }
+    glfwShowWindow(window_);
 
     glfwMakeContextCurrent(window_);
     glfwSwapInterval(1);

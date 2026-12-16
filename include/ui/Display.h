@@ -21,6 +21,9 @@ struct GLFWwindow;
 // contexto de compatibilidade (o padrão do GLFW no Linux e no Windows).
 class Display {
 public:
+    // width x height = tamanho da imagem que será mostrada. A janela abre maior
+    // (o maior tamanho que cabe na tela, com a mesma proporção) e a imagem é
+    // ampliada para preenchê-la: a resolução da imagem não muda.
     Display(int width, int height, const char* title);
     ~Display();
 

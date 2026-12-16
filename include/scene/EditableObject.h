@@ -54,6 +54,15 @@ public:
     bool hasLinear() const { return hasLinear_; }
     const Matrix4& linear() const { return linear_; }
 
+    // Leva um ponto do objeto original (sem nenhuma edição) para onde ele está
+    // agora no mundo:  mundo = deslocamento + linear * p.
+    Vector3 toWorld(const Vector3& p) const;
+    // O contrário: de um ponto do mundo para o ponto do objeto original:
+    //     p = linear^-1 * (mundo - deslocamento).
+    // A interface guarda o ponto clicado assim, para ele acompanhar o objeto
+    // quando o objeto anda, gira, escala ou cisalha.
+    Vector3 toLocal(const Vector3& worldPoint) const;
+
     // Caixa que envolve o objeto onde ele está agora (já com o deslocamento e as
     // transformações). Devolve false se o objeto de dentro não tem caixa.
     bool bounds(Vector3& minimo, Vector3& maximo) const override;

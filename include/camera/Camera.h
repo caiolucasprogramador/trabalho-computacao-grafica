@@ -68,6 +68,12 @@ public:
     // Lança std::invalid_argument se width ou height não forem positivos.
     Ray generateRay(int px, int py, int width, int height) const;
 
+    // O caminho contrário do generateRay: em que lugar da imagem aparece o ponto p
+    // do mundo. px e py saem em pixels e podem ter fração (o centro do pixel (0, 0)
+    // é (0,5; 0,5)); podem cair fora da imagem. Devolve false se o ponto estiver
+    // atrás da câmera (aí ele não aparece). Usado para marcar as luzes na cena.
+    bool projectPoint(const Vector3& p, int width, int height, float& px, float& py) const;
+
     const Vector3& eye() const { return eye_; }
     const Vector3& at() const { return at_; }
     const Vector3& up() const { return up_; }

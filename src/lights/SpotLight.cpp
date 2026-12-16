@@ -25,6 +25,34 @@ SpotLight::SpotLight(const Vector3& position, const Vector3& direction,
     }
 }
 
+void SpotLight::setDirection(const Vector3& direction) {
+    if (direction.length() == 0.0f) {
+        throw std::invalid_argument("SpotLight: a direção não pode ser nula");
+    }
+    direction_ = direction.normalized();
+}
+
+void SpotLight::setCutoffs(float innerCutoffRadians, float outerCutoffRadians) {
+    const float pi = 3.14159265f;
+    // As mesmas regras do construtor: 0 <= interno <= externo < 180 graus.
+    if (!std::isfinite(innerCutoffRadians) || !std::isfinite(outerCutoffRadians) ||
+        innerCutoffRadians < 0.0f || outerCutoffRadians < innerCutoffRadians ||
+        outerCutoffRadians >= pi) {
+        throw std::invalid_argument("SpotLight: ângulos inválidos");
+    }
+    innerCutoffRadians_ = innerCutoffRadians;
+    outerCutoffRadians_ = outerCutoffRadians;
+}
+
+void SpotLight::setIntensity(const Color& intensity) {
+    if (intensity.r < 0.0f || intensity.g < 0.0f || intensity.b < 0.0f ||
+        !std::isfinite(intensity.r) || !std::isfinite(intensity.g) ||
+        !std::isfinite(intensity.b)) {
+        throw std::invalid_argument("SpotLight: intensidade inválida");
+    }
+    intensity_ = intensity;
+}
+
 LightSample SpotLight::sample(const Vector3& point) const {
     const Vector3 toLight = position_ - point;
     const float distance = toLight.length();

@@ -89,6 +89,23 @@ void EditableObject::applyLinear(const Matrix4& transform, const Vector3& pivot)
     hasLinear_ = true;
 }
 
+Vector3 EditableObject::toWorld(const Vector3& p) const {
+    Vector3 q = p;
+    if (hasLinear_) {
+        q = linear_.transformPoint(p);
+    }
+    return q + totalOffset();
+}
+
+Vector3 EditableObject::toLocal(const Vector3& worldPoint) const {
+    // Desfaz na ordem contrária: primeiro tira o deslocamento, depois a matriz.
+    Vector3 q = worldPoint - totalOffset();
+    if (hasLinear_) {
+        q = linearInverse_.transformPoint(q);
+    }
+    return q;
+}
+
 bool EditableObject::bounds(Vector3& minimo, Vector3& maximo) const {
     if (!object_->bounds(minimo, maximo)) {
         return false;

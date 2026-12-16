@@ -9,6 +9,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "materials/Material.h"
 #include "objects/Mesh.h"
@@ -675,6 +676,7 @@ void testInterface(const std::string& outDir) {
               "a barra de status confirma que salvou");
         check(app.saveImage((folder / "nao_existe").string()).empty(),
               "pasta que não existe: devolve vazio, sem travar");
+        file.close();  // no Windows, um arquivo aberto não pode ser apagado
         std::filesystem::remove_all(folder);
     }
 
@@ -703,17 +705,15 @@ void typeText(Application& app, const std::string& text) {
 
 // Clica no campo i da aba aberta (pelo centro dele no painel).
 void clickField(Application& app, int field) {
-    // Os campos não aparecem na lista de botões: acha o ponto pelo desenho do painel
-    // testando um a um (a aba abre o campo certo quando o clique cai nele).
-    for (int y = 164; y < 340; y += 2) {
-        for (int x = 10; x < EditPanel::WIDTH - 8; x += 3) {
-            EditClick click;
-            if (EditPanel::hit(x, y, app.panelState(), click) &&
-                click.action == EditAction::FocusField && click.field == field) {
-                app.clickPixel(500 + x, y);
-                return;
-            }
-        }
+    // O painel diz onde fica o centro do campo; o clique tem de abrir esse campo.
+    int x = 0;
+    int y = 0;
+    EditClick click;
+    if (EditPanel::findField(app.panelState(), field, x, y) &&
+        EditPanel::hit(x, y, app.panelState(), click) &&
+        click.action == EditAction::FocusField && click.field == field) {
+        app.clickPixel(500 + x, y);
+        return;
     }
     check(false, "o painel tem o campo " + std::to_string(field));
 }
@@ -892,7 +892,8 @@ void testTransforms(const std::string& outDir) {
 
     // cisalhar
     clickButton(app, "CISALHAR");
-    check(EditPanel::fieldCount(EditTab::Shear) == 6, "a aba Cisalhar tem 6 campos");
+    check(EditPanel::fieldCount(EditTab::Shear) == 9,
+          "a aba Cisalhar tem 6 fatores e 3 campos do ponto fixo");
     clickField(app, 0);
     typeText(app, "1");
     app.onKey('\n');
@@ -979,7 +980,8 @@ void testTransforms(const std::string& outDir) {
         // com um campo aberto, as setas não giram nem W anda
         nav.onKey('8');
         nav.clickPixel(250, 250);
-        nav.clickPixel(500 + 20, 180);
+        clickField(nav, 0);
+        check(nav.wantsText(), "clicar num campo abre a digitação");
         if (nav.wantsText()) {
             const Vector3 eye = nav.view().camera().eye();
             arrows = MoveInput();
@@ -1006,6 +1008,414 @@ void testTransforms(const std::string& outDir) {
     }
 }
 
+
+// Digita os textos nos campos first, first + 1, ... da aba aberta (Tab passa ao próximo).
+void typeFields(Application& app, int first, const std::vector<std::string>& texts) {
+    clickField(app, first);
+    for (int i = 0; i < (int)texts.size(); ++i) {
+        if (i > 0) {
+            app.onKey('\t');
+        }
+        typeText(app, texts[i]);
+    }
+}
+
+// Centro da caixa de um grupo de peças da cena.
+Vector3 groupCenter(const Scene& scene, const std::vector<int>& pieces) {
+    Vector3 lo, hi, minimo, maximo;
+    bool any = false;
+    for (int i : pieces) {
+        if (!scene.editable(i).bounds(lo, hi)) continue;
+        if (!any) {
+            minimo = lo;
+            maximo = hi;
+            any = true;
+        }
+        minimo = Vector3(std::fmin(minimo.x, lo.x), std::fmin(minimo.y, lo.y), std::fmin(minimo.z, lo.z));
+        maximo = Vector3(std::fmax(maximo.x, hi.x), std::fmax(maximo.y, hi.y), std::fmax(maximo.z, hi.z));
+    }
+    return (minimo + maximo) * 0.5f;
+}
+
+void testNewPanel(const std::string& outDir) {
+    std::cout << "Painel novo: câmera, luzes, ponto fixo, espelho, cópia e distância\n";
+    const MoveInput none;
+    const float PI = 3.14159265f;
+
+    // ------------------------------------------- projectPoint (o contrário do generateRay)
+    {
+        Window janela;
+        janela.xmin = -1.0f;
+        janela.xmax = 1.5f;
+        janela.ymin = -1.0f;
+        janela.ymax = 0.8f;
+        Camera camera(Vector3(3.0f, 4.0f, 20.0f), Vector3(12.0f, 2.0f, 5.0f),
+                      Vector3(0.0f, 1.0f, 0.0f), 1.5f, janela);
+        const char* nomes[3] = {"perspectiva", "ortográfica", "oblíqua"};
+        for (int modo = 0; modo < 3; ++modo) {
+            if (modo == 1) camera.setProjection(Projection::Orthographic);
+            if (modo == 2) camera.setCabinet();
+            bool volta = true;
+            const int pixels[3][2] = {{0, 0}, {123, 456}, {499, 250}};
+            for (int k = 0; k < 3; ++k) {
+                const Ray raio = camera.generateRay(pixels[k][0], pixels[k][1], 500, 500);
+                const Vector3 ponto = raio.origin + raio.direction * 7.0f;
+                float px = 0.0f, py = 0.0f;
+                if (!camera.projectPoint(ponto, 500, 500, px, py) ||
+                    !near(px, pixels[k][0] + 0.5f, 1e-2f) || !near(py, pixels[k][1] + 0.5f, 1e-2f)) {
+                    volta = false;
+                }
+            }
+            float px = 0.0f, py = 0.0f;
+            const bool atras = !camera.projectPoint(Vector3(-6.0f, 6.0f, 35.0f), 500, 500, px, py);
+            check(volta && atras, std::string("projectPoint desfaz o generateRay (") + nomes[modo] +
+                                      ") e recusa ponto atrás da câmera");
+        }
+    }
+
+    // ---------------------------------------------------------------- câmera
+    {
+        Application app(500);
+        app.frame(none, 0.016f);
+        clickButton(app, "CÂMERA");
+        check(app.tab() == EditTab::Camera && !app.panelState().hasSelection,
+              "a página CÂMERA abre sem nenhum objeto selecionado");
+        const Camera before = app.view().camera();
+        check(app.panelState().fieldText.size() == 14u &&
+                  app.panelState().fieldText[0] == formatCenter(before.eye().x) &&
+                  app.panelState().fieldText[9] == formatCenter(before.focalDistance()),
+              "os 14 campos mostram a câmera atual (Eye, At, Up, d e janela)");
+        typeFields(app, 0, {"30", "20", "40"});
+        app.onKey('\n');
+        const Camera& c = app.view().camera();
+        check(near(c.eye().x, 30.0f) && near(c.eye().y, 20.0f) && near(c.eye().z, 40.0f) &&
+                  near((c.at() - before.at()).length(), 0.0f),
+              "digitar Eye e apertar Enter põe o olho em (30, 20, 40), sem mudar o At");
+        const Vector3 w = (c.eye() - c.at()).normalized();
+        check(near(c.w().dot(w), 1.0f, 1e-4f) && near(c.u().dot(c.w()), 0.0f, 1e-4f),
+              "w = (Eye - At)/|Eye - At| e u perpendicular a w");
+        // Up paralelo a Eye - At: recusado, a câmera fica como estava.
+        const Vector3 dir = c.eye() - c.at();
+        typeFields(app, 6, {formatCenter(dir.x), formatCenter(dir.y), formatCenter(dir.z)});
+        app.onKey('\n');
+        check(app.statusText().find("UP") != std::string::npos && near(app.view().camera().up().y, 1.0f),
+              "Up paralelo a Eye - At é recusado (Up é vetor, não ponto)");
+        typeFields(app, 9, {"0"});
+        app.onKey('\n');
+        check(app.statusText().find("D (") != std::string::npos &&
+                  near(app.view().camera().focalDistance(), before.focalDistance()),
+              "d = 0 é recusado");
+        // O texto recusado continua nos campos (para corrigir): volta o Up para (0, 1, 0).
+        typeFields(app, 6, {"0", "1", "0", "4"});
+        app.onKey('\n');
+        check(near(app.view().camera().focalDistance(), 4.0f), "corrigindo o Up, d = 4 é aceito");
+        typeFields(app, 10, {"-2", "2", "-0.5", "0.5"});
+        clickButton(app, "APLICAR CÂMERA");
+        check(near(app.view().camera().window().xmin, -2.0f) && near(app.view().camera().window().ymax, 0.5f),
+              "a janela digitada vale (botão APLICAR CÂMERA)");
+        typeFields(app, 3, {"1"});
+        app.onKey(27);
+        check(app.panelState().fieldText[3] == formatCenter(app.view().camera().at().x),
+              "Esc cancela: o campo volta a mostrar a câmera atual");
+        if (!outDir.empty()) {
+            app.frame(none, 0.016f);
+            app.frame(none, 0.016f).savePpm(outDir + "/app_camera.ppm");
+        }
+    }
+
+    // ---------------------------------------------------------------- luzes
+    {
+        Application app(500);
+        app.onKey('8');
+        app.frame(none, 0.016f);
+        clickButton(app, "LUZES");
+        check(app.tab() == EditTab::Light && app.panelState().lightShortNames.size() == 5u &&
+                  app.scene().lightCount() == 5,
+              "a página LUZES mostra as 5 luzes (sem precisar clicar nelas)");
+        int spot = -1, dir = -1, pont = -1;
+        for (int i = 0; i < app.scene().lightCount(); ++i) {
+            if (app.scene().lightKind(i) == LightKind::Spot) spot = i;
+            if (app.scene().lightKind(i) == LightKind::Directional) dir = i;
+            if (app.scene().lightKind(i) == LightKind::Point && pont < 0) pont = i;
+        }
+        check(spot >= 0 && dir >= 0 && pont >= 0, "há spot, direcional e pontual");
+        bool todasDescritas = true;
+        for (int i = 0; i < app.scene().lightCount(); ++i) {
+            if (app.scene().lightAbout(i).empty()) todasDescritas = false;
+        }
+        check(todasDescritas && app.scene().lightName(dir) == "SOL" &&
+                  app.scene().lightName(spot) == "LUMINÁRIA",
+              "cada luz diz o que é no cenário (SOL, LUMINÁRIA...)");
+        Vector3 lugar;
+        check(app.scene().lightPosition(spot, lugar) && near(lugar.x, 16.6f) &&
+                  !app.scene().lightPosition(dir, lugar),
+              "o spot tem posição; a direcional não");
+
+        // As marcas das luzes só aparecem na página LUZES.
+        clickButton(app, app.scene().lightShortName(spot));
+        app.frame(none, 0.016f);
+        const Image comMarcas = app.frame(none, 0.016f);
+        clickButton(app, "AJUDA");
+        const Image semMarcas = app.frame(none, 0.016f);
+        float mx = 0.0f, my = 0.0f;
+        const bool naTela = app.view().camera().projectPoint(lugar, 500, 500, mx, my) &&
+                            mx >= 0.0f && my >= 0.0f && mx < 500.0f && my < 500.0f;
+        bool anelAmarelo = false;
+        if (naTela) {
+            // O anel amarelo (raio 7) em volta do lugar do spot.
+            for (int dy = -8; dy <= 8; ++dy) {
+                for (int dx = -8; dx <= 8; ++dx) {
+                    const int x = static_cast<int>(mx) + dx;
+                    const int y = static_cast<int>(my) + dy;
+                    if (x < 0 || y < 0 || x >= 500 || y >= 500) continue;
+                    const std::size_t i = (static_cast<std::size_t>(y) * comMarcas.width + x) * 3;
+                    if (comMarcas.pixels[i] == 255 && comMarcas.pixels[i + 1] == 225 &&
+                        comMarcas.pixels[i + 2] == 0) {
+                        anelAmarelo = true;
+                    }
+                }
+            }
+        }
+        check(naTela && anelAmarelo && comMarcas.pixels != semMarcas.pixels,
+              "na página LUZES o spot escolhido ganha um anel amarelo na cena");
+        if (!outDir.empty()) {
+            comMarcas.savePpm(outDir + "/app_luzes_marcas.ppm");
+        }
+        clickButton(app, "LUZES");
+
+        clickButton(app, app.scene().lightShortName(spot));
+        check(app.selectedLight() == spot && app.panelState().fieldText.size() == 11u,
+              "o spot tem 11 campos (R G B, posição, direção, ângulo interno e externo)");
+        check(app.panelState().fieldText[9] == formatCenter(0.5f * 180.0f / PI),
+              "o ângulo interno aparece em graus");
+        const Image antes = app.frame(none, 0.016f);
+        typeFields(app, 0, {"2", "2", "2"});
+        app.onKey('\n');
+        check(near(app.scene().spotLight(spot)->intensity().r, 2.0f), "Enter muda a intensidade do spot");
+        typeFields(app, 6, {"0", "-1", "0", "20", "60"});
+        app.onKey('\n');
+        const SpotLight* s = app.scene().spotLight(spot);
+        check(near(s->direction().y, -1.0f) && near(s->innerCutoff(), 20.0f * PI / 180.0f, 1e-4f) &&
+                  near(s->outerCutoff(), 60.0f * PI / 180.0f, 1e-4f),
+              "direção e abertura (20 e 60 graus) do spot mudam");
+        app.frame(none, 0.016f);
+        const Image depois = app.frame(none, 0.016f);
+        check(antes.pixels != depois.pixels, "mexer no spot muda a imagem");
+        typeFields(app, 9, {"70", "30"});
+        app.onKey('\n');
+        check(app.statusText().find("INTERNO") != std::string::npos &&
+                  near(app.scene().spotLight(spot)->innerCutoff(), 20.0f * PI / 180.0f, 1e-4f),
+              "interno maior que externo é recusado");
+        typeFields(app, 0, {"-1"});
+        app.onKey('\n');
+        check(app.statusText().find("NEGATIVA") != std::string::npos, "intensidade negativa é recusada");
+
+        clickButton(app, app.scene().lightShortName(dir));
+        check(app.selectedLight() == dir && app.panelState().fieldText.size() == 6u,
+              "a direcional tem 6 campos (R G B e a direção até a luz)");
+        typeFields(app, 3, {"0", "0", "0"});
+        app.onKey('\n');
+        check(app.statusText().find("NULA") != std::string::npos, "direção nula é recusada");
+        typeFields(app, 3, {"1", "1", "0"});
+        app.onKey('\n');
+        check(near(app.scene().directionalLight(dir)->directionToLight().x, 0.7071f, 1e-3f),
+              "a direção do sol muda (e é normalizada)");
+
+        // A sombra acompanha a luz pontual: mudar a posição muda a imagem.
+        clickButton(app, app.scene().lightShortName(pont));
+        check(app.selectedLight() == pont && app.panelState().fieldText.size() == 6u,
+              "a pontual tem 6 campos (R G B e a posição)");
+        app.frame(none, 0.016f);
+        const Image luzAntes = app.frame(none, 0.016f);
+        typeFields(app, 3, {"5", "11", "25"});
+        app.onKey('\n');
+        check(near(app.scene().pointLight(pont)->position().x, 5.0f), "a posição da pontual muda");
+        app.frame(none, 0.016f);
+        const Image luzDepois = app.frame(none, 0.016f);
+        check(luzAntes.pixels != luzDepois.pixels, "mover a luz muda a imagem (e as sombras)");
+        if (!outDir.empty()) {
+            clickButton(app, app.scene().lightShortName(spot));
+            app.frame(none, 0.016f).savePpm(outDir + "/app_luzes.ppm");
+        }
+
+        clickButton(app, "LUZES ORIGINAIS");
+        check(near(app.scene().spotLight(spot)->intensity().r, 0.90f) &&
+                  near(app.scene().pointLight(pont)->position().x, 15.0f) &&
+                  near(app.scene().spotLight(spot)->outerCutoff(), 0.85f, 1e-5f),
+              "LUZES ORIGINAIS devolve os valores do começo");
+        typeFields(app, 0, {"3"});
+        app.onKey('\n');
+        app.onKey('r');
+        check(near(app.scene().spotLight(spot)->intensity().r, 0.90f), "a tecla R também volta as luzes");
+    }
+
+    // ---------------------------------------------------------------- ponto fixo, espelho e cópia
+    Application app(500);
+    app.onKey('8');
+    app.frame(none, 0.016f);
+    const Window window = app.view().camera().window();
+    const float scale = 500.0f / (window.xmax - window.xmin);
+    auto clickAt = [&](float x, float z) {
+        app.clickPixel(static_cast<int>(250 + (x - 16.0f) * scale),
+                       static_cast<int>(250 + (z - 16.0f) * scale));
+        return app.selectedName();
+    };
+    check(clickAt(10.9f, 16.2f).find("Barril") != std::string::npos, "seleciona o barril");
+    const int barril = app.selectedIndex();
+    const std::vector<int> pecas = app.scene().groupOf(barril);
+    const Vector3 c0 = app.selectionCenter();
+
+    // distância ao olho
+    {
+        const EditPanelState st = app.panelState();
+        check(near(st.eyeDistance, (st.point - app.view().camera().eye()).length(), 1e-3f) &&
+                  st.eyeDistance > 1.0f,
+              "o painel mostra a distância do olho até o ponto clicado");
+        app.view().camera().translate(Vector3(0.0f, -5.0f, 0.0f));
+        check(near(app.panelState().eyeDistance, st.eyeDistance - 5.0f, 0.05f),
+              "a distância acompanha a câmera (desceu 5: ficou 5 mais perto)");
+        app.view().camera().translate(Vector3(0.0f, 5.0f, 0.0f));
+    }
+
+    // girar em torno de um ponto digitado: o centro vai para p + R (c - p)
+    clickButton(app, "GIRAR");
+    check(app.panelState().fieldText.size() == 7u && app.panelState().fieldText[4] == formatCenter(c0.x),
+          "a aba Girar tem 7 campos; o ponto fixo vazio mostra o centro");
+    typeFields(app, 4, {"12", "0", "16"});
+    clickField(app, 3);
+    typeText(app, "90");
+    app.onKey('\n');
+    {
+        // R = 90 graus em y: (x, z) -> (z, -x), em relação ao ponto (12, ?, 16).
+        const Vector3 d = c0 - Vector3(12.0f, 0.0f, 16.0f);
+        const Vector3 esperado(12.0f + d.z, c0.y, 16.0f - d.x);
+        check(near((app.selectionCenter() - esperado).length(), 0.0f, 0.05f),
+              "girar 90 graus em torno do ponto (12, 0, 16) leva o centro para p + R(c - p)");
+    }
+    clickButton(app, "VOLTAR AO LUGAR");
+    clickButton(app, "PONTO CLICADO");
+    const Vector3 p = app.pickPoint();
+    check(app.panelState().fieldText[4] == formatCenter(p.x) && app.panelState().fieldText[6] == formatCenter(p.z),
+          "PONTO CLICADO copia o ponto do pick para os campos");
+    clickButton(app, "Z+");
+    check(near((app.pickPoint() - p).length(), 0.0f, 0.02f),
+          "girando em torno do ponto clicado, esse ponto fica parado");
+    clickButton(app, "CENTRO");
+    check(app.panelState().fieldText[4] == formatCenter(app.selectionCenter().x), "CENTRO volta a usar o centro");
+    clickButton(app, "VOLTAR AO LUGAR");
+
+    // escala em torno de um ponto: o centro vai para p + 2 (c - p)
+    clickButton(app, "ESCALA");
+    typeFields(app, 3, {"10", "1", "16"});
+    app.onKey('\n');  // Enter aplica os fatores (1, 1, 1): nada muda
+    clickButton(app, "X2");
+    {
+        const Vector3 piv(10.0f, 1.0f, 16.0f);
+        const Vector3 esperado = piv + (c0 - piv) * 2.0f;
+        check(near((app.selectionCenter() - esperado).length(), 0.0f, 0.05f),
+              "escala X2 em torno de (10, 1, 16) leva o centro para p + 2(c - p)");
+    }
+    clickButton(app, "VOLTAR AO LUGAR");
+
+    // cisalhar em torno do ponto clicado: o ponto clicado fica parado
+    clickButton(app, "CISALHAR");
+    clickButton(app, "PONTO CLICADO");
+    typeFields(app, 0, {"1"});
+    app.onKey('\n');
+    check(app.scene().editable(barril).hasLinear() && near((app.pickPoint() - p).length(), 0.0f, 0.02f),
+          "cisalhar em torno do ponto clicado não tira esse ponto do lugar");
+    typeFields(app, 0, {"0"});
+    app.onKey(27);
+    clickButton(app, "VOLTAR AO LUGAR");
+
+    // esfera e cone também escalam e cisalham (o raio é que é transformado)
+    {
+        Application other(500);
+        const int bola = findName(other.scene(), "Bola");
+        const int cone = findName(other.scene(), "Luminária (cone)");
+        Vector3 lo, hi, lo2, hi2;
+        other.scene().editable(bola).bounds(lo, hi);
+        other.scene().editable(bola).applyLinear(Matrix4::scale(Vector3(2, 1, 1)), (lo + hi) * 0.5f);
+        other.scene().editable(bola).bounds(lo2, hi2);
+        check(near(hi2.x - lo2.x, 2.0f * (hi.x - lo.x), 0.01f) && near(hi2.y - lo2.y, hi.y - lo.y, 0.01f),
+              "a bola (esfera) vira um elipsoide: o dobro em x, igual em y");
+        other.scene().editable(cone).bounds(lo, hi);
+        other.scene().editable(cone).applyLinear(Matrix4::shear(1, 0, 0, 0, 0, 0), (lo + hi) * 0.5f);
+        other.scene().editable(cone).bounds(lo2, hi2);
+        check(hi2.x - lo2.x > hi.x - lo.x + 0.1f, "o cone também cisalha");
+        const Vector3 centro = (lo2 + hi2) * 0.5f;
+        const Ray raio{Vector3(centro.x, 50.0f, centro.z), Vector3(0.0f, -1.0f, 0.0f)};
+        HitRecord hit;
+        check(other.scene().editable(cone).intersect(raio, 1e-4f, 1e6f, hit),
+              "e o raio acerta o cone cisalhado");
+    }
+
+    // espelhar o próprio objeto no plano x = 12
+    clickButton(app, "ESPELHO");
+    check(app.panelState().fieldText.size() == 6u, "a aba Espelho tem 6 campos (ponto e normal do plano)");
+    typeFields(app, 0, {"12", "0", "0", "1", "0", "0"});
+    app.onKey('\n');
+    check(!app.scene().editable(barril).hasLinear(), "Enter na aba Espelho não escolhe sozinho");
+    clickButton(app, "ESPELHAR O PRÓPRIO OBJETO");
+    check(near(app.selectionCenter().x, 24.0f - c0.x, 0.02f) && near(app.selectionCenter().z, c0.z, 0.02f),
+          "espelhar no plano x = 12 leva o centro de x para 24 - x");
+    clickButton(app, "VOLTAR AO LUGAR");
+    typeFields(app, 3, {"0", "0", "0"});
+    app.onKey(27);
+    clickButton(app, "ESPELHAR O PRÓPRIO OBJETO");
+    check(app.statusText().find("NULA") != std::string::npos && !app.scene().editable(barril).hasLinear(),
+          "normal nula é recusada");
+    typeFields(app, 3, {"1", "0", "0"});
+    app.onKey(27);
+
+    // criar uma cópia espelhada
+    const int antes = app.scene().objectCount();
+    clickButton(app, "CRIAR CÓPIA ESPELHADA");
+    const int copia = app.selectedIndex();
+    check(app.scene().objectCount() == antes + (int)pecas.size(), "a cópia tem uma peça para cada peça do barril");
+    check(copia >= antes && app.scene().isCopy(copia) && app.panelState().isCopy &&
+              app.selectedName().find("Cópia espelhada 1") == 0,
+          "a cópia fica selecionada e se chama Cópia espelhada 1");
+    const std::vector<int> pecasCopia = app.scene().groupOf(copia);
+    check(pecasCopia.size() == pecas.size(), "as peças da cópia formam um objeto inteiro");
+    const Vector3 cc = groupCenter(app.scene(), pecasCopia);
+    check(near(cc.x, 24.0f - c0.x, 0.02f) && near(groupCenter(app.scene(), pecas).x, c0.x, 0.02f),
+          "a cópia fica do outro lado do plano e o original não sai do lugar");
+    check(clickAt(24.0f - 10.9f, 16.2f).find("Cópia espelhada") == 0, "a cópia pode ser clicada (pick)");
+    // A cópia segue o original: andar +1 em x no original = -1 em x na cópia.
+    app.scene().editable(barril).move(Vector3(1.0f, 0.0f, 0.5f));
+    for (int i : pecas) {
+        if (i != barril) app.scene().editable(i).move(Vector3(1.0f, 0.0f, 0.5f));
+    }
+    const Vector3 cc2 = groupCenter(app.scene(), pecasCopia);
+    check(near(cc2.x, cc.x - 1.0f, 0.02f) && near(cc2.z, cc.z + 0.5f, 0.02f),
+          "a cópia segue o original, refletida (x troca de sinal, z igual)");
+    // E pode ser editada sozinha.
+    clickButton(app, "MOVER");
+    clickButton(app, "Z+");
+    check(app.scene().editable(copia).offset().length() > 0.01f, "a cópia também pode ser movida");
+    // Plano pelo ponto clicado.
+    clickButton(app, "ESPELHO");
+    clickButton(app, "PLANO NO PONTO CLICADO");
+    check(app.panelState().fieldText[4] == formatCenter(app.panelState().normal.y),
+          "PLANO NO PONTO CLICADO usa o ponto e a normal do pick");
+    if (!outDir.empty()) {
+        app.frame(none, 0.016f);
+        app.frame(none, 0.016f).savePpm(outDir + "/app_espelho.ppm");
+        clickButton(app, "GIRAR");
+        app.frame(none, 0.016f).savePpm(outDir + "/app_girar_ponto.ppm");
+        clickButton(app, "CISALHAR");
+        app.frame(none, 0.016f).savePpm(outDir + "/app_cisalhar.ppm");
+        clickButton(app, "ESCALA");
+        app.frame(none, 0.016f).savePpm(outDir + "/app_escala.ppm");
+    }
+    // RESET apaga as cópias e o pick continua certo.
+    app.onKey('r');
+    check(app.scene().objectCount() == antes && app.selectedIndex() == -1,
+          "RESET apaga as cópias (e a seleção, que era uma cópia)");
+    check(clickAt(10.9f, 16.2f).find("Barril") != std::string::npos, "depois do RESET o pick continua certo");
+}
+
 }  // namespace
 
 int main(int argc, char* argv[]) {
@@ -1015,6 +1425,7 @@ int main(int argc, char* argv[]) {
     testEditing(argc > 1 ? argv[1] : "");
     testInterface(argc > 1 ? argv[1] : "");
     testTransforms(argc > 1 ? argv[1] : "");
+    testNewPanel(argc > 1 ? argv[1] : "");
     std::cout << (failures == 0 ? "\nTodas as conferências passaram.\n"
                                 : "\nHá conferências que falharam.\n");
     return failures == 0 ? 0 : 1;

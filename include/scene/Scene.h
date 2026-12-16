@@ -1,11 +1,17 @@
 #pragma once
 
+#include "lights/AmbientLight.h"
+#include "lights/DirectionalLight.h"
 #include "lights/Light.h"
+#include "lights/LightKind.h"
+#include "lights/PointLight.h"
+#include "lights/SpotLight.h"
 #include "objects/Object.h"
 #include "scene/CenarioArthur.h"
 #include "scene/CenarioCaio.h"
 #include "scene/CenarioIuri.h"
 #include "scene/EditableObject.h"
+#include "transform/TransformedObject.h"
 
 #include <string>
 #include <vector>
@@ -55,6 +61,45 @@ public:
     // Posições em objects() de todas as peças do grupo do objeto i (inclui o i).
     std::vector<int> groupOf(int i) const;
 
+    // ------------------------------------------------------------ cópias espelhadas
+    // Cria a cópia espelhada do objeto i no plano que passa por planePoint com a
+    // normal planeNormal. A cópia é um objeto novo da cena (entra no fim de
+    // objects()), com o nome "Cópia espelhada <number>: <nome do objeto i>".
+    // Ela SEGUE o objeto i: se ele andar, girar ou mudar de cor, a cópia faz o
+    // mesmo, refletida. E pode ser editada como qualquer outro objeto.
+    // Devolve a posição da cópia. Erro (std::invalid_argument) se a normal for nula.
+    int addMirrorCopy(int i, const Vector3& planePoint, const Vector3& planeNormal, int number);
+    // Um número novo para as cópias (1, 2, 3, ...): as peças de uma mesma cópia
+    // usam o mesmo número, e assim formam um grupo (objeto inteiro).
+    int newCopyNumber();
+    // true se o objeto i é uma cópia criada pela interface.
+    bool isCopy(int i) const { return i >= baseCount_; }
+    // Apaga todas as cópias (usado pelo RESET da cena).
+    void removeCopies();
+
+    // ------------------------------------------------------------ luzes editáveis
+    int lightCount() const { return static_cast<int>(editableLights_.size()); }
+    LightKind lightKind(int i) const { return lightKinds_[i]; }
+    // Nome da luz para o painel ("LUMINÁRIA") e um nome curto para o botão ("LUMIN.").
+    const std::string& lightName(int i) const { return lightNames_[i]; }
+    const std::string& lightShortName(int i) const { return lightShortNames_[i]; }
+    // O que a luz é no cenário e onde ela fica (uma frase; pode ser vazia).
+    const std::string& lightAbout(int i) const { return lightAbouts_[i]; }
+    // Onde a luz fica, para marcá-la na imagem: false se ela não tem posição
+    // (ambiente e direcional).
+    bool lightPosition(int i, Vector3& position) const;
+    // A luz i do tipo pedido, ou nullptr se ela for de outro tipo.
+    AmbientLight* ambientLight(int i);
+    DirectionalLight* directionalLight(int i);
+    PointLight* pointLight(int i);
+    SpotLight* spotLight(int i);
+    const AmbientLight* ambientLight(int i) const;
+    const DirectionalLight* directionalLight(int i) const;
+    const PointLight* pointLight(int i) const;
+    const SpotLight* spotLight(int i) const;
+    // Volta todas as luzes aos valores do começo.
+    void resetLights();
+
 private:
     void addObjects(const std::vector<const Object*>& objects,
                     const std::vector<std::string>& names);
@@ -68,4 +113,26 @@ private:
     std::vector<const Object*> objects_;
     std::vector<const Light*> lights_;
     std::vector<std::string> names_;
+
+    // Cópias espelhadas: os objetos com posição >= baseCount_ são cópias.
+    int baseCount_ = 0;
+    int copyNumber_ = 0;
+    std::vector<TransformedObject*> copyModels_;  // dono: o objeto refletido de cada cópia
+
+    // Luzes: os mesmos endereços de lights_, mas sem const, para a interface mexer.
+    // Guardamos também o tipo, os nomes e os valores do começo (para o reset).
+    struct LightStart {
+        Color intensity;
+        Vector3 position;
+        Vector3 direction;
+        float inner = 0.0f;
+        float outer = 0.0f;
+    };
+    std::vector<Light*> editableLights_;
+    std::vector<LightKind> lightKinds_;
+    std::vector<std::string> lightNames_;
+    std::vector<std::string> lightShortNames_;
+    std::vector<std::string> lightAbouts_;
+    std::vector<LightStart> lightStart_;
+    void setupLights();
 };

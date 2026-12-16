@@ -121,6 +121,7 @@ Os itens com pontos são bônus, e vamos fazer todos. O nome no fim é de quem c
 - [x] Transformações básicas por objeto na interface (mover digitando coordenadas, girar por quatérnio, escalar e cisalhar) e giro da vista pelas setas - Caio
 - [x] Interface: girar a vista com o botão direito, zoom pela roda do mouse, botões com destaque e dica, barra de status, tecla 0 (vista inicial) e tecla P (salvar imagem) - Caio
 - [x] Painel de edição: mostra o pick, move (translação) e pinta o objeto selecionado com qualquer cor RGB; o espelho acompanha o original - Iuri
+- [x] Páginas CÂMERA (Eye, At, Up, d e janela digitados) e LUZES (intensidade, posição, direção e abertura do spot de todas as luzes, sem clicar nelas); ponto fixo digitado para girar, escalar e cisalhar; aba ESPELHO (plano por um ponto e uma normal: espelhar o próprio objeto ou criar uma cópia espelhada); distância do olho até o ponto clicado - Iuri
 
 ## Divisão de tarefas
 
@@ -215,6 +216,8 @@ Também dá para gravar a imagem sem abrir a janela: `./build/vila_do_chaves ren
 
 À esquerda fica a imagem do ray casting (500 x 500), com a faixa de botões das projeções e do zoom em cima. À direita fica o painel de edição.
 
+A janela abre no maior tamanho que cabe na tela (centralizada, com a mesma proporção) e pode ser redimensionada. A **resolução continua 500 x 500**: a cena é calculada com 500 x 500 raios e cada pixel só é mostrado maior (`glPixelZoom`). Os cliques são convertidos de volta para o pixel da imagem.
+
 | Ação | Como |
 |---|---|
 | Andar / subir e descer | W A S D / Q e E |
@@ -223,21 +226,25 @@ Também dá para gravar a imagem sem abrir a janela: `./build/vila_do_chaves ren
 | Zoom | + e -, roda do mouse ou os botões de cima |
 | Vista inicial | tecla 0 (perspectiva, câmera geral do pátio, zoom 1x) |
 | Salvar a imagem | tecla P: grava a cena em qualidade total em `captura_001.ppm`, `captura_002.ppm`, ... na pasta onde o programa foi aberto |
-| Selecionar (pick) | clique no objeto: ele ganha um contorno amarelo e o painel mostra nome, ponto, normal, distância, deslocamento e cor |
+| Páginas do painel | OBJETO, CÂMERA, LUZES e AJUDA (os botões do alto do painel). CÂMERA e LUZES funcionam sem nada selecionado |
+| Selecionar (pick) | clique no objeto: ele ganha um contorno amarelo e o painel mostra nome, ponto, normal, distância (o `t` do raio e a distância de agora do olho até o ponto, `\|P - Eye\|`), deslocamento e cor |
 | Objeto inteiro ou só a peça | botões INTEIRO / SÓ ESTA PEÇA (peças com o mesmo começo de nome, antes do `:` ou do ` (`, formam um objeto) |
-| Abas do painel | MOVER, GIRAR, ESCALA, CISALHAR e COR: cada uma tem as transformações de um tipo, aplicadas ao objeto selecionado (inteiro ou só a peça) |
+| Abas do objeto | MOVER, GIRAR, ESCALA, CISALHAR, ESPELHO e COR: cada uma tem as transformações de um tipo, aplicadas ao objeto selecionado (inteiro ou só a peça) |
 | Mover (translação) | aba MOVER: botões X- X+ Y- Y+ Z- Z+ (passo 0,1, 0,5 ou 1), Shift + setas (x e z) e Page Up / Page Down (y); ou **digitar a posição do centro do objeto** nos campos X, Y, Z e apertar Enter (ou IR PARA A POSIÇÃO) |
-| Girar (quatérnio) | aba GIRAR: digite o eixo (x, y, z) e os graus e aperte Enter (ou GIRAR); o painel mostra o quatérnio `q = (eixo · sen(a/2), cos(a/2))`. Os botões X- X+ Y- Y+ Z- Z+ giram pelos graus digitados em torno de cada eixo. O objeto gira em torno do próprio centro |
-| Escalar | aba ESCALA: fatores em x, y e z (Enter ou APLICAR ESCALA), ou os atalhos -10%, +10%, X2 e X0.5 (escala uniforme, em torno do centro) |
-| Cisalhar | aba CISALHAR: seis fatores (XY, XZ, YX, YZ, ZX, ZY); por exemplo XY = 0,5 faz x ganhar 0,5 · y, inclinando o objeto. Fatores que deixam a matriz sem inversa são recusados |
+| Girar (quatérnio) | aba GIRAR: digite o eixo (x, y, z) e os graus e aperte Enter (ou GIRAR); o painel mostra o quatérnio `q = (eixo · sen(a/2), cos(a/2))`. Os botões X- X+ Y- Y+ Z- Z+ giram pelos graus digitados em torno de cada eixo. O objeto gira em torno do **ponto fixo** digitado em "EM TORNO DO PONTO" (vazio = o centro do objeto; botões CENTRO e PONTO CLICADO): `P' = C + q (P - C) q*` |
+| Escalar | aba ESCALA: fatores em x, y e z (Enter ou APLICAR ESCALA), ou os atalhos -10%, +10%, X2 e X0.5 (escala uniforme). Também tem o ponto fixo (vazio = o centro). Vale para qualquer objeto, inclusive esfera e cone (vira elipsoide, cone torto...), porque quem é transformado é o raio |
+| Cisalhar | aba CISALHAR: seis fatores (XY, XZ, YX, YZ, ZX, ZY); por exemplo XY = 0,5 faz x ganhar 0,5 · y, inclinando o objeto. Convenção: a **primeira letra é a coordenada que muda** e a **segunda é a coordenada de que ela depende** (`x' = x + XY·y + XZ·z`, `y' = y + YX·x + YZ·z`, `z' = z + ZX·x + ZY·y`; o XY fica na linha x, coluna y da matriz). Também tem o ponto fixo. Fatores que deixam a matriz sem inversa são recusados |
+| Espelhar | aba ESPELHO: digite um ponto `P0` do plano (vazio = o centro do objeto) e a normal `N` (ou PLANO NO PONTO CLICADO, que usa o ponto e a normal do pick). ESPELHAR O PRÓPRIO OBJETO leva o objeto para o outro lado do plano (`P' = P - 2((P - P0)·N)N`, com `N` unitária); CRIAR CÓPIA ESPELHADA cria um objeto novo ("Cópia espelhada 1: ...") que segue o original (se ele anda, a cópia anda refletida) e pode ser editado como os outros. O RESET apaga as cópias |
+| Câmera | página CÂMERA: os campos mostram a câmera atual; digite **Eye**, **At**, **Up** (um vetor, não um ponto), **d** (distância focal) e a **janela** (xmin, xmax, ymin, ymax) e aperte Enter (ou APLICAR CÂMERA). O painel mostra a base `u, v, w`. Up paralelo a Eye - At, Eye = At, d <= 0 ou janela invertida são recusados |
+| Luzes | página LUZES: um botão por luz, com o que ela é no cenário: AMB (ambiente), SOL (direcional), PÁTIO (pontual: lâmpada invisível no alto do pátio, y = 11), LUMIN. (spot: a luminária de cone nas casas 14 e 71) e POSTE (pontual: a lâmpada do poste, ao lado da casa 72). Nessa página, cada luz com posição aparece na cena com um círculo e o nome (amarelo = a escolhida; o spot ganha um traço para onde aponta), usando `Camera::projectPoint`, o caminho contrário do `generateRay`. Para cada uma: intensidade R, G, B (0 apaga), posição (pontual e spot), direção (direcional: do ponto até a luz; spot: para onde aponta) e, no spot, o ângulo interno e o externo em graus (luz cheia dentro do interno, enfraquecendo até o externo). Mexer na posição ou na direção move as sombras. LUZES ORIGINAIS (ou o RESET) volta ao começo |
 | Digitar num campo | clique no campo; dígitos, `.` (ou `,`) e `-` entram, Backspace apaga, Tab vai ao próximo campo, Enter aplica e Esc cancela (nesse momento as teclas de comando e W A S D ficam desligadas) |
 | Voltar ao lugar | botão VOLTAR AO LUGAR (desfaz posição, giro, escala e cisalhamento) |
 | Tela cheia | tecla F ou F11 (de novo para voltar): a imagem cresce sem esticar, com faixas pretas nas sobras, e o mouse continua acertando os botões e o pick |
-| Resetar a cena | botão RESET (último da faixa de cima) ou tecla R: todas as peças voltam ao lugar, sem giro, escala nem cisalhamento, e com a cor original; a câmera e a seleção ficam |
+| Resetar a cena | botão RESET (último da faixa de cima) ou tecla R: todas as peças voltam ao lugar, sem giro, escala nem cisalhamento, e com a cor original; as cópias espelhadas somem e as luzes voltam ao começo; a câmera e a seleção ficam |
 | Cor | barras R, G e B (0 a 255): clique ou arraste; a cor vale na hora. Os quadradinhos são atalhos; COR ORIGINAL volta ao material. Ao selecionar, as barras começam com a cor do objeto no ponto clicado |
 | Fechar | Esc |
 
-As transformações se acumulam e valem para o objeto inteiro (todas as peças giram, escalam ou cisalham em torno do centro do conjunto). O giro, a escala e o cisalhamento são aplicados no raio, não nos vértices: o raio volta ao espaço do objeto pela matriz inversa e a normal usa a inversa transposta, a mesma ideia do `TransformedObject`. Um espelho continua seguindo só a translação do original.
+As transformações se acumulam e valem para o objeto inteiro (todas as peças giram, escalam ou cisalham em torno do centro do conjunto). O giro, a escala e o cisalhamento são aplicados no raio, não nos vértices: o raio volta ao espaço do objeto pela matriz inversa e a normal usa a inversa transposta, a mesma ideia do `TransformedObject`. Um espelho (os do Caio) continua seguindo só a translação do original; já a cópia espelhada criada pela interface segue tudo (posição, giro, escala, cisalhamento e cor), porque ela é o próprio original visto através da matriz de reflexão (um `TransformedObject` em volta do `EditableObject` do original).
 
 A barra escura no pé da cena mostra o modo, o zoom e a posição do olho; ela também avisa quando a imagem foi salva ou a vista voltou ao início.
 
@@ -252,7 +259,7 @@ g++ -std=c++17 -O2 -pthread -Iinclude tools/cenario_test.cpp $(ls src/*/*.cpp | 
 ./cenario_test
 ```
 
-`cenario_test` confere os requisitos do cenário (primeiro octante, tipos de objeto, materiais, textura, transformações e luzes); `app_test` confere as transformações por objeto (caixa envolvente, giro, escala, cisalhamento, campos de texto) e a interface (girar a vista, roda do mouse, vista inicial, salvar imagem, destaque dos botões), o movimento, o pick e a edição (mover, pintar, espelho); `projection_test` confere as projeções. `zoom_test` compila só com `src/camera/Camera.cpp`.
+`cenario_test` confere os requisitos do cenário (primeiro octante, tipos de objeto, materiais, textura, transformações e luzes); `app_test` confere as transformações por objeto (caixa envolvente, giro, escala, cisalhamento, campos de texto) e a interface (girar a vista, roda do mouse, vista inicial, salvar imagem, destaque dos botões), o movimento, o pick, a edição (mover, pintar, espelho) e as páginas novas (câmera digitada, luzes, ponto fixo, espelhar e cópia espelhada, distância ao olho); `projection_test` confere as projeções. `zoom_test` compila só com `src/camera/Camera.cpp`.
 
 ## Etapas
 

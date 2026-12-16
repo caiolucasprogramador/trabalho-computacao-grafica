@@ -18,6 +18,11 @@ PointLight::PointLight(const Vector3& position, const Color& intensity)
     validateIntensity(intensity_);
 }
 
+void PointLight::setIntensity(const Color& intensity) {
+    validateIntensity(intensity);
+    intensity_ = intensity;
+}
+
 LightSample PointLight::sample(const Vector3& point) const {
     const Vector3 toLight = position_ - point;
     const float distance = toLight.length();

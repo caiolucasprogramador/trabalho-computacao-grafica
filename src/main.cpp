@@ -68,7 +68,8 @@ int main(int argc, char* argv[]) {
         }
 
         Application application(500);
-        // A janela mostra a cena (500 x 500) e, à direita, o painel de edição.
+        // O quadro tem a cena (renderizada em 500 x 500) e, à direita, o painel de
+        // edição. A janela abre maior e mostra esse quadro ampliado.
         Display display(application.frameWidth(), application.frameHeight(), "Vila do Chaves");
         display.run(application);
     } catch (const std::exception& error) {

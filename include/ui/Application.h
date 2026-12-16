@@ -77,7 +77,8 @@ public:
     const std::string& lastPickText() const { return pickText_; }
     float moveStep() const { return moveStep_; }
 
-    // A aba aberta no painel de edição (mover, girar, escalar, cisalhar ou cor).
+    // A aba aberta no painel de edição (mover, girar, escalar, cisalhar, espelho,
+    // cor, câmera, luzes ou ajuda).
     EditTab tab() const { return tab_; }
     void setTab(EditTab tab);
     // O texto dos campos da aba (o que foi digitado ou o valor inicial).
@@ -89,6 +90,11 @@ public:
     // Centro do que está sendo editado agora (o centro da caixa que envolve as peças).
     // Sem seleção, devolve (0, 0, 0).
     Vector3 selectionCenter() const;
+    // O ponto clicado no objeto selecionado, onde ele está agora (acompanha o
+    // objeto quando ele anda, gira, escala ou cisalha). Sem seleção, (0, 0, 0).
+    Vector3 pickPoint() const;
+    // A luz escolhida na aba LUZES (-1 = a cena não tem luzes).
+    int selectedLight() const { return light_; }
 
     // O que o painel de edição está mostrando agora.
     EditPanelState panelState() const;
@@ -107,13 +113,32 @@ private:
     void typeKey(char key);
     // Lê um número de um campo de texto; false se estiver vazio ou mal escrito.
     static bool parseNumber(const std::string& text, float& value);
-    // Aplica uma rotação, escala ou cisalhamento em todas as peças editadas, em torno
-    // do centro delas. false (com aviso na barra de status) se não tiver inversa.
-    bool applyLinearToEdited(const Matrix4& transform, const std::string& what);
+    // Aplica uma rotação, escala, cisalhamento ou reflexão em todas as peças editadas,
+    // em torno do ponto pivot. false (com aviso na barra de status) se não tiver inversa.
+    bool applyLinearToEdited(const Matrix4& transform, const Vector3& pivot,
+                             const std::string& what);
+    // Lê o ponto fixo da aba (os três campos de EditPanel::pivotField). Campos vazios
+    // = o centro do objeto. false se algum campo estiver mal escrito.
+    bool readPivot(EditTab tab, Vector3& pivot) const;
+    // Espelha as peças editadas no plano digitado na aba ESPELHO: o próprio objeto
+    // (copy = false) ou uma cópia nova (copy = true).
+    void mirrorEdited(bool copy);
+    // Aba CÂMERA: os valores atuais em texto (Eye, At, Up, d e janela) e aplicar os digitados.
+    std::vector<std::string> cameraTexts() const;
+    void applyCamera();
+    // Aba LUZES: os valores atuais da luz i em texto, escolher a luz e aplicar os digitados.
+    std::vector<std::string> lightTexts(int i) const;
+    void selectLight(int i);
+    void applyLight();
+    // Registra de novo no pick todos os objetos da cena (depois de apagar as cópias).
+    void rebuildPicker();
     // Aplica o que a aba aberta pede (usado pela tecla Enter).
     void applyCurrentTab();
     // Escurece a faixa de baixo da cena e escreve nela o statusText().
     void drawStatusBar(Image& cena) const;
+    // Na página LUZES: um círculo com o nome em cima de cada luz que tem posição
+    // (e, no spot, um traço para onde ele aponta).
+    void drawLightMarkers(Image& cena) const;
     // Mostra uma mensagem na barra de status por alguns segundos.
     void showToast(const std::string& text);
 
@@ -146,12 +171,16 @@ private:
     // Seleção (pick) e edição.
     int selected_ = -1;
     PickResult pick_;
-    Vector3 offsetAtPick_;  // deslocamento do objeto no momento do clique
+    Vector3 pickLocal_;     // ponto clicado, no espaço do objeto original (ver EditableObject::toLocal)
     float moveStep_ = 0.5f;
     bool wholeObject_ = true;  // editar o objeto inteiro (true) ou só a peça (false)
     Color chosenColor_;        // a cor das barras R, G, B
     // Abas do painel de edição e os campos de texto de cada uma.
     EditTab tab_ = EditTab::Move;
+    EditTab objectTab_ = EditTab::Move;  // a última aba do objeto (o botão OBJETO volta para ela)
+    bool cameraEdited_ = false;  // os campos da câmera têm texto digitado (senão mostram a câmera atual)
+    bool lightEdited_ = false;   // o mesmo para os campos da luz escolhida
+    int light_ = -1;             // a luz escolhida na aba LUZES
     std::vector<std::string> fieldTexts_[kEditTabCount];
     int focus_ = -1;           // campo em que se digita (-1 = nenhum)
     bool fresh_ = false;       // o campo acabou de ser aberto: a primeira tecla troca o texto

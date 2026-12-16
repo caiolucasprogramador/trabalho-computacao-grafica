@@ -111,3 +111,44 @@ Ray Camera::generateRay(int px, int py, int width, int height) const {
     const Vector3 direction = u_ * x + v_ * y - w_ * focalDistance_;
     return {eye_, direction.normalized()};
 }
+
+bool Camera::projectPoint(const Vector3& p, int width, int height, float& px,
+                          float& py) const {
+    if (width <= 0 || height <= 0) {
+        throw std::invalid_argument("Camera: largura e altura da imagem devem ser positivas");
+    }
+
+    // 1) O ponto nas coordenadas da câmera: quanto ele está para a direita (u),
+    //    para cima (v) e à frente (-w) do Eye.
+    const Vector3 rel = p - eye_;
+    const float xc = rel.dot(u_);
+    const float yc = rel.dot(v_);
+    const float profundidade = -rel.dot(w_);
+    if (profundidade <= 1e-4f) {
+        return false;  // atrás da câmera (ou no plano do Eye)
+    }
+
+    // 2) Onde ele cai na janela (x, y), conforme a projeção.
+    float x = xc;
+    float y = yc;
+    if (projection_ == Projection::Perspective) {
+        // Semelhança de triângulos: o raio que sai do Eye passa pelo plano de
+        // projeção (distância d) em d * xc / profundidade.
+        x = focalDistance_ * xc / profundidade;
+        y = focalDistance_ * yc / profundidade;
+    } else if (projection_ == Projection::Oblique) {
+        // A profundidade medida a partir do plano de At aparece como um
+        // deslocamento inclinado (o mesmo que o generateRay compensa).
+        const float t = profundidade - viewDistance_;
+        x = xc + obliqueScale_ * t * std::cos(obliqueAngle_);
+        y = yc + obliqueScale_ * t * std::sin(obliqueAngle_);
+    }
+    // Na ortográfica os raios são paralelos: x = xc e y = yc.
+
+    // 3) Da janela para pixels (o inverso das contas do generateRay):
+    //    x = xmin + px * largura do pixel  ->  px = (x - xmin) / largura do pixel.
+    //    O y da janela cresce para cima e o da imagem cresce para baixo.
+    px = (x - window_.xmin) / (window_.xmax - window_.xmin) * static_cast<float>(width);
+    py = (window_.ymax - y) / (window_.ymax - window_.ymin) * static_cast<float>(height);
+    return true;
+}

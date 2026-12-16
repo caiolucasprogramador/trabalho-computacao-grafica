@@ -4,6 +4,7 @@
 #include "core/Vector3.h"
 #include "materials/Material.h"
 #include "objects/Object.h"
+#include "transform/Matrix4.h"
 
 // Um objeto da cena que pode ser mexido pela interface: dá para MOVER
 // (translação) e PINTAR de outra cor, sem mexer no objeto original.
@@ -42,6 +43,21 @@ public:
     // o que vem do original refletido no plano do espelho (ver o .cpp).
     Vector3 totalOffset() const;
 
+    // ------------------------------------------------------------ rotação, escala, cisalhamento
+    // Aplica uma transformação linear (rotação, escala, cisalhamento...) ao objeto,
+    // feita EM TORNO do ponto pivot (em coordenadas do mundo): o pivot fica no lugar.
+    // Pode ser chamada várias vezes: as transformações se acumulam.
+    // Dá erro (std::invalid_argument) se a transformação não tiver inversa (por
+    // exemplo, escala zero); nesse caso o objeto não muda.
+    void applyLinear(const Matrix4& transform, const Vector3& pivot);
+    // true se o objeto tem alguma rotação, escala ou cisalhamento aplicado.
+    bool hasLinear() const { return hasLinear_; }
+    const Matrix4& linear() const { return linear_; }
+
+    // Caixa que envolve o objeto onde ele está agora (já com o deslocamento e as
+    // transformações). Devolve false se o objeto de dentro não tem caixa.
+    bool bounds(Vector3& minimo, Vector3& maximo) const override;
+
     // ------------------------------------------------------------ cor
     // Pinta o objeto com uma cor lisa (sem textura).
     void setColor(const Color& color);
@@ -69,6 +85,12 @@ public:
 private:
     const Object* object_;
     Vector3 offset_;
+    // Rotação, escala e cisalhamento: um ponto p do objeto original vai para
+    // totalOffset() + linear_ * p. Sem transformações, linear_ é a identidade.
+    Matrix4 linear_;
+    Matrix4 linearInverse_;
+    Matrix4 linearNormal_;  // (linear_^-1)^T, a matriz das normais
+    bool hasLinear_ = false;
     Material* paint_;  // dono; nullptr = sem pintura
     Color color_;
     const EditableObject* original_;  // não é dono; nullptr = não é espelho

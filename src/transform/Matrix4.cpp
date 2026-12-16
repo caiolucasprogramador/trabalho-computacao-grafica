@@ -211,3 +211,24 @@ Vector3 Matrix4::transformVector(const Vector3& vector) const {
 Vector3 Matrix4::transformNormal(const Vector3& normal) const {
     return inverse().transposed().transformVector(normal).normalized();
 }
+
+void Matrix4::transformBox(Vector3& minimo, Vector3& maximo) const {
+    Vector3 novoMinimo(0.0f, 0.0f, 0.0f);
+    Vector3 novoMaximo(0.0f, 0.0f, 0.0f);
+    for (int canto = 0; canto < 8; ++canto) {
+        const Vector3 ponto((canto & 1) ? maximo.x : minimo.x, (canto & 2) ? maximo.y : minimo.y,
+                            (canto & 4) ? maximo.z : minimo.z);
+        const Vector3 p = transformPoint(ponto);
+        if (canto == 0) {
+            novoMinimo = p;
+            novoMaximo = p;
+            continue;
+        }
+        novoMinimo = Vector3(std::fmin(novoMinimo.x, p.x), std::fmin(novoMinimo.y, p.y),
+                             std::fmin(novoMinimo.z, p.z));
+        novoMaximo = Vector3(std::fmax(novoMaximo.x, p.x), std::fmax(novoMaximo.y, p.y),
+                             std::fmax(novoMaximo.z, p.z));
+    }
+    minimo = novoMinimo;
+    maximo = novoMaximo;
+}

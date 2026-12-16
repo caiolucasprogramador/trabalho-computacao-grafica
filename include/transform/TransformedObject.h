@@ -9,6 +9,7 @@ public:
 
     bool intersect(const Ray& ray, float tMin, float tMax,
                    HitRecord& hit) const override;
+    bool bounds(Vector3& minimo, Vector3& maximo) const override;
 
     const Object& object() const { return object_; }
     const Matrix4& transform() const { return objectToWorld_; }

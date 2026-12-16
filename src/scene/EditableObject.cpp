@@ -16,6 +16,9 @@ EditableObject::EditableObject(const Object* object) {
     original_ = nullptr;
     planeNormal_ = Vector3(0.0f, 1.0f, 0.0f);
     planeShift_ = Vector3(0.0f, 0.0f, 0.0f);
+    linear_ = Matrix4::identity();
+    linearInverse_ = Matrix4::identity();
+    linearNormal_ = Matrix4::identity();
 }
 
 EditableObject::~EditableObject() {
@@ -33,6 +36,10 @@ void EditableObject::movePlane(const Vector3& delta) {
 }
 
 void EditableObject::resetPosition() {
+    linear_ = Matrix4::identity();
+    linearInverse_ = Matrix4::identity();
+    linearNormal_ = Matrix4::identity();
+    hasLinear_ = false;
     offset_ = Vector3(0.0f, 0.0f, 0.0f);
     planeShift_ = Vector3(0.0f, 0.0f, 0.0f);
 }
@@ -59,6 +66,40 @@ Vector3 EditableObject::totalOffset() const {
     const Vector3 d = original_->totalOffset() - planeShift_;
     const Vector3 refletido = d - planeNormal_ * (2.0f * d.dot(planeNormal_));
     return refletido + planeShift_ + offset_;
+}
+
+// --------------------------------------------------------------------- rotação, escala, cisalhamento
+
+void EditableObject::applyLinear(const Matrix4& transform, const Vector3& pivot) {
+    // A transformação é pedida no mundo, em torno do pivot:
+    //     mundo = T(pivot) * transform * T(-pivot)
+    // O ponto original p está agora em f(p) = d + linear_ * p (d = deslocamento).
+    // Depois da transformação ele vai para mundo * f(p) = mundo * T(d) * linear_ * p.
+    // Como guardamos o deslocamento d à parte, o novo linear_ é
+    //     T(-d) * mundo * T(d) * linear_
+    const Vector3 d = totalOffset();
+    const Matrix4 mundo = Matrix4::translation(pivot) * transform * Matrix4::translation(pivot * -1.0f);
+    const Matrix4 novo =
+        Matrix4::translation(d * -1.0f) * mundo * Matrix4::translation(d) * linear_;
+    // A inversa pode falhar (matriz singular): calculamos antes de mexer em qualquer campo.
+    const Matrix4 inversa = novo.inverse();
+    linear_ = novo;
+    linearInverse_ = inversa;
+    linearNormal_ = inversa.transposed();
+    hasLinear_ = true;
+}
+
+bool EditableObject::bounds(Vector3& minimo, Vector3& maximo) const {
+    if (!object_->bounds(minimo, maximo)) {
+        return false;
+    }
+    if (hasLinear_) {
+        linear_.transformBox(minimo, maximo);
+    }
+    const Vector3 d = totalOffset();
+    minimo = minimo + d;
+    maximo = maximo + d;
+    return true;
 }
 
 // --------------------------------------------------------------------- cor
@@ -111,6 +152,12 @@ bool EditableObject::intersect(const Ray& ray, float tMin, float tMax, HitRecord
     Ray raioLocal;
     raioLocal.origin = ray.origin - d;
     raioLocal.direction = ray.direction;
+    if (hasLinear_) {
+        // Com rotação, escala ou cisalhamento, o raio volta ao espaço do objeto pela
+        // matriz inversa (a direção não é normalizada, então o t continua o mesmo).
+        raioLocal.origin = linearInverse_.transformPoint(raioLocal.origin);
+        raioLocal.direction = linearInverse_.transformVector(ray.direction);
+    }
 
     // HitRecord à parte: se não acertar, hit não pode ser alterado (contrato do Object).
     HitRecord local;
@@ -120,7 +167,13 @@ bool EditableObject::intersect(const Ray& ray, float tMin, float tMax, HitRecord
 
     // O ponto achado está no lugar original: soma d para levá-lo ao lugar movido.
     // A normal não muda, porque a translação não gira a superfície.
-    local.point = local.point + d;
+    if (hasLinear_) {
+        local.point = ray.at(local.t);
+        // As normais se transformam pela inversa transposta: (M^-1)^T.
+        local.normal = linearNormal_.transformVector(local.normal).normalized();
+    } else {
+        local.point = local.point + d;
+    }
 
     const Material* tinta = paintMaterial();
     if (tinta != nullptr) {

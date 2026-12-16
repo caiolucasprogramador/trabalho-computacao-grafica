@@ -112,3 +112,24 @@ bool Cylinder::intersectSide(const Ray& ray, float tMin, float tMax, HitRecord& 
     }
     return false;
 }
+
+// Metade da largura da tampa (um disco de raio r, de eixo axis) em cada eixo do mundo:
+// r * sqrt(1 - axis_i^2).
+static Vector3 capExtent(const Vector3& axis, float radius) {
+    auto part = [radius](float a) {
+        const float s = 1.0f - a * a;
+        return radius * std::sqrt(s > 0.0f ? s : 0.0f);
+    };
+    return Vector3(part(axis.x), part(axis.y), part(axis.z));
+}
+
+bool Cylinder::bounds(Vector3& minimo, Vector3& maximo) const {
+    const Vector3 e = capExtent(axis_, radius_);
+    minimo = Vector3(std::fmin(baseCenter_.x, topCenter_.x) - e.x,
+                     std::fmin(baseCenter_.y, topCenter_.y) - e.y,
+                     std::fmin(baseCenter_.z, topCenter_.z) - e.z);
+    maximo = Vector3(std::fmax(baseCenter_.x, topCenter_.x) + e.x,
+                     std::fmax(baseCenter_.y, topCenter_.y) + e.y,
+                     std::fmax(baseCenter_.z, topCenter_.z) + e.z);
+    return true;
+}

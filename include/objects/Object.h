@@ -12,4 +12,9 @@ public:
     // caso contrário, não altera hit.
     virtual bool intersect(const Ray& ray, float tMin, float tMax,
                            HitRecord& hit) const = 0;
+
+    // Caixa que envolve o objeto (menor e maior x, y e z). Devolve false se o
+    // objeto não tem caixa (um plano infinito, por exemplo). Serve para achar o
+    // centro de um objeto: é em torno dele que a interface gira e escala.
+    virtual bool bounds(Vector3& /*minimo*/, Vector3& /*maximo*/) const { return false; }
 };

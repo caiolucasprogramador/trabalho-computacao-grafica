@@ -198,22 +198,18 @@ void Scene::setupLights() {
         lightAbouts_.push_back("");
     }
 
-    // O que cada luz é no cenário, na mesma ordem em que o CenarioArthur (4 luzes)
+    // O que cada luz é no cenário, na mesma ordem em que o CenarioArthur (3 luzes)
     // e o CenarioCaio (1 luz) criam as luzes. Se essa ordem mudar (outro número de
     // luzes ou outro tipo), ficam os nomes genéricos de cima.
-    const int quantasNaTabela = 5;
+    const int quantasNaTabela = 4;
     const LightKind tiposDaTabela[quantasNaTabela] = {LightKind::Ambient, LightKind::Directional,
-                                                      LightKind::Point, LightKind::Spot,
-                                                      LightKind::Point};
-    const char* nomesDaTabela[quantasNaTabela] = {"AMBIENTE", "SOL", "LUZ DO PÁTIO",
-                                                  "LUMINÁRIA", "POSTE"};
-    const char* curtosDaTabela[quantasNaTabela] = {"AMB", "SOL", "PÁTIO", "LUMIN.", "POSTE"};
+                                                      LightKind::Spot, LightKind::Point};
+    const char* nomesDaTabela[quantasNaTabela] = {"AMBIENTE", "SOL", "LUMINÁRIA", "POSTE"};
+    const char* curtosDaTabela[quantasNaTabela] = {"AMB", "SOL", "LUMIN.", "POSTE"};
     const char* sobreDaTabela[quantasNaTabela] = {
         "NÃO TEM LUGAR NEM DIREÇÃO: VEM DE TODA PARTE E CLAREIA O QUE ESTÁ NA SOMBRA.",
         "O SOL: VEM DO ALTO, DA FRENTE DA VILA E UM POUCO DA ESQUERDA. NÃO TEM "
         "POSIÇÃO, SÓ DIREÇÃO (RAIOS PARALELOS).",
-        "LÂMPADA INVISÍVEL BEM ALTA (Y = 11) SOBRE O MEIO DO PÁTIO. CLAREIA O MURO "
-        "AMARELO E A FRENTE DA CASA 72.",
         "A LUMINÁRIA EM FORMA DE CONE PRESA NA PAREDE DAS CASAS 14 E 71, APONTANDO "
         "PARA AS PORTAS.",
         "A LÂMPADA DO POSTE NA FRENTE DO PÁTIO, AO LADO DA CASA 72 (EMBAIXO DA "
@@ -252,18 +248,6 @@ void Scene::setupLights() {
         }
         lightStart_.push_back(inicio);
     }
-}
-
-bool Scene::lightPosition(int i, Vector3& position) const {
-    if (spotLight(i) != nullptr) {
-        position = spotLight(i)->position();
-        return true;
-    }
-    if (pointLight(i) != nullptr) {
-        position = pointLight(i)->position();
-        return true;
-    }
-    return false;  // ambiente e direcional não têm posição
 }
 
 void Scene::resetLights() {

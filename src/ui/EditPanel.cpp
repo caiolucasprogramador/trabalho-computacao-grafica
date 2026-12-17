@@ -13,7 +13,6 @@ static const unsigned char DESTAQUE[3] = {240, 190, 60};
 static const unsigned char CINZA[3] = {150, 155, 170};
 static const unsigned char BOTAO[3] = {60, 66, 88};
 static const unsigned char BOTAO_ATIVO[3] = {200, 140, 40};
-static const unsigned char MOLDURA[3] = {255, 255, 255};
 static const unsigned char CAMPO[3] = {16, 17, 24};  // fundo dos campos de texto
 
 static const int MARGEM = 8;
@@ -38,9 +37,8 @@ static const int Y_DESMARCAR = 424;
 
 // Aba Cor.
 static const int Y_TITULO_COR = Y_CONTEUDO;
-static const int Y_BARRAS = Y_CONTEUDO + 14;  // 3 barras (R, G, B), uma a cada 18 pixels
-static const int Y_CORES = Y_BARRAS + 66;     // atalhos da paleta
-static const int Y_COR_ORIGINAL = Y_CORES + 26;
+static const int Y_COR_APLICAR = Y_CONTEUDO + 36;   // embaixo dos campos R, G, B
+static const int Y_COR_ORIGINAL = Y_CONTEUDO + 62;
 
 // Abas Mover, Girar, Escalar e Cisalhar (alturas relativas a Y_CONTEUDO).
 static const int Y_CAMPOS = Y_CONTEUDO + 12;      // primeira fileira de campos
@@ -85,48 +83,6 @@ static const int Y_LUZ_ORIGINAIS = Y_PAGINA + 220;
 static const int Y_LUZ_TEXTO = Y_PAGINA + 248;
 static const int Y_LUZ_CENARIO = Y_PAGINA + 346;  // o que a luz é no cenário
 
-// Barras de cor: começam em BARRA_X0, têm BARRA_LARGURA pixels e BARRA_ALTURA
-// de altura. O valor 0 fica na primeira coluna e o 1 na última.
-static const int BARRA_X0 = 24;
-static const int BARRA_LARGURA = 170;
-static const int BARRA_ALTURA = 12;
-static const int BARRA_ESPACO = 18;
-// Quadrado com a cor escolhida, à direita das barras.
-static const int AMOSTRA_X0 = 226;
-static const int AMOSTRA_X1 = EditPanel::WIDTH - MARGEM;
-
-// ------------------------------------------------------------------ paleta
-static const char* NOMES[EditPanel::COLOR_COUNT] = {
-    "VERMELHO", "LARANJA", "AMARELO", "VERDE", "AZUL", "ROXO", "BRANCO", "PRETO"};
-
-Color EditPanel::paletteColor(int i) {
-    if (i == 0) return Color(0.85f, 0.12f, 0.10f);
-    if (i == 1) return Color(0.95f, 0.50f, 0.10f);
-    if (i == 2) return Color(0.95f, 0.85f, 0.15f);
-    if (i == 3) return Color(0.20f, 0.70f, 0.25f);
-    if (i == 4) return Color(0.15f, 0.35f, 0.90f);
-    if (i == 5) return Color(0.55f, 0.25f, 0.75f);
-    if (i == 6) return Color(0.95f, 0.95f, 0.95f);
-    return Color(0.08f, 0.08f, 0.08f);
-}
-
-const char* EditPanel::paletteName(int i) {
-    if (i < 0 || i >= COLOR_COUNT) {
-        return "ORIGINAL";
-    }
-    return NOMES[i];
-}
-
-int EditPanel::paletteIndex(const Color& color) {
-    for (int i = 0; i < COLOR_COUNT; i++) {
-        Color c = paletteColor(i);
-        if (c.r == color.r && c.g == color.g && c.b == color.b) {
-            return i;
-        }
-    }
-    return -1;
-}
-
 // ------------------------------------------------------------------ abas
 
 bool EditPanel::isObjectTab(EditTab tab) {
@@ -163,7 +119,6 @@ struct PanelButton {
     std::string label;
     EditClick click;
     bool active;      // desenhado em destaque
-    int swatch;       // >= 0: é um quadradinho da paleta com essa cor
 };
 
 static PanelButton makeButton(int x0, int y0, int x1, int y1, const std::string& label,
@@ -176,7 +131,6 @@ static PanelButton makeButton(int x0, int y0, int x1, int y1, const std::string&
     b.label = label;
     b.click = click;
     b.active = active;
-    b.swatch = -1;
     return b;
 }
 
@@ -254,6 +208,11 @@ static std::vector<PanelField> fields(EditTab tab, LightKind kind) {
             lista.push_back(makeField(i % 3, i < 3 ? Y_CAMPOS : Y_CAMPOS_2, nomes[i]));
         }
         addXYZ(lista, Y_PIVO_CISALHAR + 12);  // 6 a 8: o ponto fixo
+    } else if (tab == EditTab::Color) {
+        // 0 a 2: quanto de vermelho, verde e azul (de 0 a 255).
+        lista.push_back(makeField(0, Y_CAMPOS, "R"));
+        lista.push_back(makeField(1, Y_CAMPOS, "G"));
+        lista.push_back(makeField(2, Y_CAMPOS, "B"));
     } else if (tab == EditTab::Mirror) {
         addXYZ(lista, Y_ESPELHO_PONTO);   // 0 a 2: o ponto P0 do plano
         addXYZ(lista, Y_ESPELHO_NORMAL);  // 3 a 5: a normal N do plano
@@ -444,20 +403,8 @@ static std::vector<PanelButton> buttons(const EditPanelState& state) {
                                    "CRIAR CÓPIA ESPELHADA",
                                    simpleClick(EditAction::MirrorCopy), false));
     } else {
-        // Atalhos da paleta: 8 quadradinhos coloridos.
-        int lado = 26;
-        int espacoCor = (LARGURA_UTIL - EditPanel::COLOR_COUNT * lado) / (EditPanel::COLOR_COUNT - 1);
-        for (int i = 0; i < EditPanel::COLOR_COUNT; i++) {
-            int x0 = MARGEM + i * (lado + espacoCor);
-            EditClick c;
-            c.action = EditAction::SetColor;
-            c.colorIndex = i;
-            PanelButton b = makeButton(x0, Y_CORES, x0 + lado, Y_CORES + 18,
-                                       EditPanel::paletteName(i), c,
-                                       state.hasOwnColor && state.colorIndex == i);
-            b.swatch = i;
-            lista.push_back(b);
-        }
+        lista.push_back(makeButton(MARGEM, Y_COR_APLICAR, MARGEM + LARGURA_UTIL, Y_COR_APLICAR + 20,
+                                   "APLICAR COR", simpleClick(EditAction::ColorApply), false));
         lista.push_back(makeButton(MARGEM, Y_COR_ORIGINAL, MARGEM + LARGURA_UTIL, Y_COR_ORIGINAL + 20,
                                    "COR ORIGINAL", simpleClick(EditAction::ResetColor),
                                    !state.hasOwnColor && !state.inheritsColor));
@@ -479,71 +426,11 @@ static bool fieldsVisible(const EditPanelState& state) {
     return state.hasSelection;
 }
 
-// ------------------------------------------------------------------ barras de cor
-
-// Converte um canal de 0 a 1 para um byte de 0 a 255 (limitando nas pontas).
-static unsigned char toByte(float x) {
+// Converte um canal de 0 a 1 para um número de 0 a 255 (limitando nas pontas).
+static int toByte(float x) {
     if (x < 0.0f) x = 0.0f;
     if (x > 1.0f) x = 1.0f;
-    return (unsigned char)(x * 255.0f + 0.5f);
-}
-
-// Canal c de uma cor (0 = r, 1 = g, 2 = b).
-static float channelOf(const Color& cor, int c) {
-    if (c == 0) return cor.r;
-    if (c == 1) return cor.g;
-    return cor.b;
-}
-
-float EditPanel::sliderValue(int x) {
-    // Regra de três: a primeira coluna da barra vale 0 e a última vale 1.
-    float valor = (float)(x - BARRA_X0) / (float)(BARRA_LARGURA - 1);
-    if (valor < 0.0f) valor = 0.0f;
-    if (valor > 1.0f) valor = 1.0f;
-    return valor;
-}
-
-void EditPanel::sliderPoint(int channel, float value, int& x, int& y) {
-    x = BARRA_X0 + (int)(value * (BARRA_LARGURA - 1) + 0.5f);
-    y = Y_BARRAS + channel * BARRA_ESPACO + BARRA_ALTURA / 2;
-}
-
-// Desenha as três barras. Cada barra é um degradê: a coluna x mostra a cor que
-// o objeto teria se aquele canal valesse o valor da coluna (os outros dois
-// canais ficam como estão). Um traço branco marca o valor atual.
-static void drawSliders(Image& image, int left, const Color& cor) {
-    const char* nomes[3] = {"R", "G", "B"};
-    for (int c = 0; c < 3; c++) {
-        int y0 = Y_BARRAS + c * BARRA_ESPACO;
-        PixelFont::drawText(image, left + MARGEM, y0 + 2, nomes[c], TEXTO, 1);
-
-        for (int i = 0; i < BARRA_LARGURA; i++) {
-            float v = (float)i / (float)(BARRA_LARGURA - 1);
-            Color coluna = cor;
-            if (c == 0) coluna.r = v;
-            if (c == 1) coluna.g = v;
-            if (c == 2) coluna.b = v;
-            unsigned char rgb[3] = {toByte(coluna.r), toByte(coluna.g), toByte(coluna.b)};
-            int x = left + BARRA_X0 + i;
-            fillRectangle(image, x, y0, x + 1, y0 + BARRA_ALTURA, rgb);
-        }
-
-        // Marcador do valor atual (com uma borda escura para aparecer em qualquer cor).
-        int mx = left + BARRA_X0 + (int)(channelOf(cor, c) * (BARRA_LARGURA - 1) + 0.5f);
-        fillRectangle(image, mx - 2, y0 - 2, mx + 3, y0 + BARRA_ALTURA + 2, FUNDO);
-        fillRectangle(image, mx - 1, y0 - 2, mx + 2, y0 + BARRA_ALTURA + 2, MOLDURA);
-
-        // O valor de 0 a 255, à direita da barra.
-        std::string numero = std::to_string((int)toByte(channelOf(cor, c)));
-        PixelFont::drawText(image, left + BARRA_X0 + BARRA_LARGURA + 6, y0 + 2, numero, TEXTO, 1);
-    }
-
-    // Amostra da cor escolhida, com moldura branca.
-    int y0 = Y_BARRAS - 2;
-    int y1 = Y_BARRAS + 2 * BARRA_ESPACO + BARRA_ALTURA + 2;
-    fillRectangle(image, left + AMOSTRA_X0 - 1, y0 - 1, left + AMOSTRA_X1 + 1, y1 + 1, MOLDURA);
-    unsigned char rgb[3] = {toByte(cor.r), toByte(cor.g), toByte(cor.b)};
-    fillRectangle(image, left + AMOSTRA_X0, y0, left + AMOSTRA_X1, y1, rgb);
+    return (int)(x * 255.0f + 0.5f);
 }
 
 // ------------------------------------------------------------------ desenho
@@ -629,23 +516,14 @@ static void drawLightPage(Image& image, int left, const EditPanelState& state) {
         write(image, left, Y_LUZ_ANGULOS - 12, "ABERTURA EM GRAUS (A PARTIR DO EIXO)", TEXTO);
     }
 
-    // O que a luz é no cenário e onde ela aparece marcada na cena.
-    int yCenario = Y_LUZ_CENARIO;
+    // O que a luz é no cenário (por escrito).
     if (!state.lightAbout.empty()) {
-        write(image, left, yCenario, "NO CENÁRIO:", DESTAQUE);
+        write(image, left, Y_LUZ_CENARIO, "NO CENÁRIO:", DESTAQUE);
         const std::vector<std::string> linhas =
             PixelFont::wrap(PixelFont::toPanelText(state.lightAbout), MAX_CARACTERES);
         for (int i = 0; i < (int)linhas.size() && i < 3; i++) {
-            write(image, left, yCenario + (i + 1) * LINHA, linhas[i], TEXTO);
+            write(image, left, Y_LUZ_CENARIO + (i + 1) * LINHA, linhas[i], TEXTO);
         }
-        yCenario = yCenario + 4 * LINHA + 4;
-    }
-    if (state.lightKind == LightKind::Point || state.lightKind == LightKind::Spot) {
-        write(image, left, yCenario, "NA CENA: CÍRCULO COM O NOME", CINZA);
-        write(image, left, yCenario + LINHA, "(AMARELO = A ESCOLHIDA)", CINZA);
-    } else {
-        write(image, left, yCenario, "SEM POSIÇÃO: NÃO APARECE MARCADA", CINZA);
-        write(image, left, yCenario + LINHA, "NA CENA.", CINZA);
     }
 
     int y = Y_LUZ_TEXTO;
@@ -715,9 +593,9 @@ void EditPanel::draw(Image& image, int left, const EditPanelState& state) {
         write(image, left, Y_INFO + 4 * LINHA, "DESLOC.  " + formatVector(state.offset), TEXTO);
         std::string cor = "COR      ";
         if (state.hasOwnColor) {
-            cor += "RGB (" + std::to_string((int)toByte(state.color.r)) + ", " +
-                   std::to_string((int)toByte(state.color.g)) + ", " +
-                   std::to_string((int)toByte(state.color.b)) + ")";
+            cor += "RGB (" + std::to_string(toByte(state.color.r)) + ", " +
+                   std::to_string(toByte(state.color.g)) + ", " +
+                   std::to_string(toByte(state.color.b)) + ")";
         } else if (state.inheritsColor) {
             cor += "A DO ORIGINAL";
         } else {
@@ -770,9 +648,11 @@ void EditPanel::draw(Image& image, int left, const EditPanelState& state) {
             write(image, left, y + 2 * LINHA, "CÓPIA: OBJETO NOVO QUE SEGUE O", CINZA);
             write(image, left, y + 3 * LINHA, "ORIGINAL (E PODE SER EDITADO).", CINZA);
         } else {
-            write(image, left, Y_TITULO_COR, "COR: CLIQUE OU ARRASTE NAS BARRAS", DESTAQUE);
-            drawSliders(image, left, state.color);
-            write(image, left, Y_CORES - 11, "ATALHOS", CINZA);
+            write(image, left, Y_TITULO_COR, "COR: DIGITE R, G, B (DE 0 A 255)", DESTAQUE);
+            int y = Y_COR_ORIGINAL + 30;
+            write(image, left, y, "ENTER OU APLICAR COR PINTA O OBJETO.", CINZA);
+            write(image, left, y + LINHA, "EX.: 255 0 0 = VERMELHO, 0 0 255 = AZUL,", CINZA);
+            write(image, left, y + 2 * LINHA, "255 255 255 = BRANCO, 0 0 0 = PRETO.", CINZA);
         }
     }
 
@@ -807,18 +687,6 @@ void EditPanel::draw(Image& image, int left, const EditPanelState& state) {
         const PanelButton& b = lista[i];
         int x0 = left + b.x0;
         int x1 = left + b.x1;
-
-        if (b.swatch >= 0) {
-            // Quadradinho da paleta; o escolhido ganha uma moldura branca.
-            if (b.active) {
-                fillRectangle(image, x0 - 2, b.y0 - 2, x1 + 2, b.y1 + 2, MOLDURA);
-            }
-            Color c = paletteColor(b.swatch);
-            unsigned char rgb[3] = {(unsigned char)(c.r * 255.0f), (unsigned char)(c.g * 255.0f),
-                                    (unsigned char)(c.b * 255.0f)};
-            fillRectangle(image, x0, b.y0, x1, b.y1, rgb);
-            continue;
-        }
 
         fillRectangle(image, x0, b.y0, x1, b.y1, b.active ? BOTAO_ATIVO : BOTAO);
         // Texto centralizado no botão.
@@ -857,21 +725,6 @@ bool EditPanel::findField(const EditPanelState& state, int i, int& x, int& y) {
 }
 
 bool EditPanel::hit(int x, int y, const EditPanelState& state, EditClick& click) {
-    // Barras de cor: a faixa de cada barra (com 3 pixels de folga em cima e
-    // embaixo, para ficar fácil de acertar).
-    if (state.hasSelection && state.tab == EditTab::Color && x >= BARRA_X0 - 3 &&
-        x < BARRA_X0 + BARRA_LARGURA + 3) {
-        for (int c = 0; c < 3; c++) {
-            int y0 = Y_BARRAS + c * BARRA_ESPACO;
-            if (y >= y0 - 3 && y < y0 + BARRA_ALTURA + 3) {
-                click.action = EditAction::SetChannel;
-                click.channel = c;
-                click.value = sliderValue(x);
-                return true;
-            }
-        }
-    }
-
     std::vector<PanelButton> lista = buttons(state);
     for (int i = 0; i < (int)lista.size(); i++) {
         const PanelButton& b = lista[i];

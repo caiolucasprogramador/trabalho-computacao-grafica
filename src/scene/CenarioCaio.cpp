@@ -8,7 +8,6 @@
 #include "objects/Cylinder.h"
 #include "objects/Mesh.h"
 #include "objects/Sphere.h"
-#include "scene/DoorNumber.h"
 #include "scene/TexturePath.h"
 #include "transform/Matrix4.h"
 #include "transform/Quaternion.h"
@@ -76,12 +75,9 @@ CenarioCaio::CenarioCaio() {
     const Material* latao = keep(metalMaterial(Color(0.85f, 0.70f, 0.30f), nullptr));
     const Material* ferro = keep(metalMaterial(Color(0.25f, 0.25f, 0.28f), nullptr));
     const Material* tijolo = keep(matteMaterial(Color(1.0f, 1.0f, 1.0f), tijolos));
-    const Material* barro = keep(matteMaterial(Color(0.72f, 0.33f, 0.18f), nullptr));
-    const Material* planta = keep(matteMaterial(Color(0.20f, 0.50f, 0.18f), nullptr));
     const Material* balde = keep(plasticMaterial(Color(0.15f, 0.35f, 0.75f), nullptr));
     const Material* tronco = keep(woodMaterial(Color(0.42f, 0.27f, 0.15f), nullptr));
     const Material* folhas = keep(matteMaterial(Color(0.18f, 0.45f, 0.16f), nullptr));
-    const Material* tinta = keep(matteMaterial(Color(0.95f, 0.95f, 0.90f), nullptr));
     // A lâmpada "acende" com um ka bem alto: só a luz ambiente já a deixa clara.
     const Material* lampada = keep(Material(Color(4.0f, 3.8f, 3.2f), Color(1.0f, 0.95f, 0.8f),
                                             Color(0.5f, 0.5f, 0.5f), 50.0f, nullptr));
@@ -113,52 +109,31 @@ CenarioCaio::CenarioCaio() {
     add(std::move(porta), "Casa 72: porta");
     add(std::make_unique<Sphere>(Vector3(22.84f, 2.2f, 20.45f), 0.06f, latao),
         "Casa 72: maçaneta");
-    // Número pintado na porta. A porta está virada para -x: para quem olha de
-    // frente (do pátio), a direita é +z.
-    auto numero = std::make_unique<Mesh>(tinta);
-    addDoorNumber(*numero, "72", {22.875f, 2.95f, 20.05f}, {0.0f, 0.0f, 1.0f}, 0.28f);
-    add(std::move(numero), "Casa 72: número da porta");
-
-    // Janela da esquerda: moldura com cruz de madeira e o vidro.
-    auto moldura = std::make_unique<Mesh>(madeira);
-    moldura->addBox({22.9f, 2.6f, 15.4f}, {23.0f, 4.3f, 17.2f}, 1.8f, 1.7f);
-    moldura->addBox({22.86f, 2.75f, 16.27f}, {22.88f, 4.15f, 16.33f}, 1.0f, 1.0f);
-    moldura->addBox({22.86f, 3.42f, 15.55f}, {22.88f, 3.48f, 17.05f}, 1.0f, 1.0f);
+    // Janela da esquerda: só o vidro, uma placa fina (3 cm) colada na parede
+    // (a face da casa é x = 23).
     auto vidroJanela = std::make_unique<Mesh>(vidro);
-    vidroJanela->addBox({22.88f, 2.75f, 15.55f}, {22.9f, 4.15f, 17.05f}, 1.0f, 1.0f);
-    const Object& molduraEsquerda = *moldura;
+    vidroJanela->addBox({22.97f, 2.6f, 15.4f}, {23.0f, 4.3f, 17.2f}, 1.0f, 1.0f);
     const Object& vidroEsquerdo = *vidroJanela;
-    // Guarda as posições na lista: o espelho vai ficar ligado a elas.
-    const int indiceMoldura = static_cast<int>(objects_.size());
-    add(std::move(moldura), "Casa 72: janela da esquerda (moldura)");
+    // Guarda a posição na lista: o espelho vai ficar ligado a ela.
     const int indiceVidro = static_cast<int>(objects_.size());
-    add(std::move(vidroJanela), "Casa 72: janela da esquerda (vidro)");
+    add(std::move(vidroJanela), "Casa 72: janela da esquerda");
 
     // Janela da direita por ESPELHO: o reflexo da janela da esquerda no plano
     // z = 20,05 (o meio da porta). Um ponto a uma distância s antes do plano
     // vai para a mesma distância s depois dele: z' = 2 * 20,05 - z.
-    //     moldura z de 15,4 a 17,2  ->  z de 22,9 a 24,7
+    //     vidro z de 15,4 a 17,2  ->  z de 22,9 a 24,7
     const Matrix4 espelhoDaPorta =
         Matrix4::reflection(Vector3(0.0f, 0.0f, 20.05f), Vector3(0.0f, 0.0f, 1.0f));
-    linkMirror(indiceMoldura, static_cast<int>(objects_.size()), Vector3(0.0f, 0.0f, 1.0f));
-    add(std::make_unique<TransformedObject>(molduraEsquerda, espelhoDaPorta),
-        "Casa 72: janela da direita (espelho da esquerda)");
     linkMirror(indiceVidro, static_cast<int>(objects_.size()), Vector3(0.0f, 0.0f, 1.0f));
     add(std::make_unique<TransformedObject>(vidroEsquerdo, espelhoDaPorta),
-        "Casa 72: janela da direita (vidro, espelho)");
+        "Casa 72: janela da direita (espelho da esquerda)");
 
     // ---------------------------------------------------------------- portão
-    // Folha da esquerda: uma placa de madeira com réguas pregadas por fora
-    // (do lado do pátio, +x) e a maçaneta perto da borda que abre.
+    // Folha da esquerda: uma placa lisa de madeira e a maçaneta (encostada na
+    // face do lado do pátio, x = 1,25) perto da borda que abre.
     auto folha = std::make_unique<Mesh>(madeira);
     folha->addBox({1.0f, 1.0f, 24.5f}, {1.25f, 5.2f, 27.65f}, 1.6f, 2.1f);
-    const float reguas[3] = {1.3f, 3.0f, 4.8f};
-    for (int i = 0; i < 3; ++i) {
-        folha->addBox({1.25f, reguas[i], 24.6f}, {1.3f, reguas[i] + 0.2f, 27.55f}, 1.6f, 0.4f);
-    }
-    folha->addBox({1.25f, 1.3f, 24.6f}, {1.3f, 5.0f, 24.8f}, 0.4f, 2.0f);
-    folha->addBox({1.25f, 1.3f, 27.35f}, {1.3f, 5.0f, 27.55f}, 0.4f, 2.0f);
-    auto macaneta = std::make_unique<Sphere>(Vector3(1.38f, 3.1f, 27.2f), 0.07f, latao);
+    auto macaneta = std::make_unique<Sphere>(Vector3(1.31f, 3.1f, 27.2f), 0.07f, latao);
     const Object& folhaEsquerda = *folha;
     const Object& macanetaEsquerda = *macaneta;
     const int indiceFolha = static_cast<int>(objects_.size());
@@ -176,10 +151,6 @@ CenarioCaio::CenarioCaio() {
     linkMirror(indiceMacaneta, static_cast<int>(objects_.size()), Vector3(0.0f, 0.0f, 1.0f));
     add(std::make_unique<TransformedObject>(macanetaEsquerda, espelhoDoPortao),
         "Portão: maçaneta da direita (espelho)");
-
-    auto viga = std::make_unique<Mesh>(madeira);
-    viga->addBox({1.0f, 5.2f, 24.3f}, {1.35f, 5.5f, 31.0f}, 1.6f, 0.3f);
-    add(std::move(viga), "Portão: viga de cima");
 
     // ---------------------------------------------------------------- caixotes (ROTAÇÃO EM Y)
     // Um caixote modelo centrado na origem (x de -0,45 a 0,45, z de -0,35 a 0,35).
@@ -201,20 +172,6 @@ CenarioCaio::CenarioCaio() {
         const Matrix4 noMundo = Matrix4::translation(lugares[i]) * giro;
         add(std::make_unique<TransformedObject>(caixa, noMundo),
             "Caixote " + std::to_string(i + 1) + " (rotação em y)");
-    }
-
-    // ---------------------------------------------------------------- vasos (CONE)
-    // Em cima do caixote 3 (topo em y = 1,6). Cada vaso é um cone de ponta para
-    // baixo: a base (a boca do vaso) fica em cima e a ponta some dentro do
-    // caixote, então o que aparece parece um vaso de barro. Uma planta em cima.
-    const float vasosX[2] = {21.47f, 21.93f};
-    for (int i = 0; i < 2; ++i) {
-        const std::string nome = "Vaso " + std::to_string(i + 1);
-        add(std::make_unique<Cone>(Vector3(vasosX[i], 2.0f, 22.6f), Vector3(0.0f, -1.0f, 0.0f),
-                                   1.0f, 0.22f, barro),
-            nome + " (cone)");
-        add(std::make_unique<Sphere>(Vector3(vasosX[i], 2.08f, 22.6f), 0.2f, planta),
-            nome + ": planta");
     }
 
     // ---------------------------------------------------------------- balde caído (QUATÉRNIO)
@@ -263,8 +220,10 @@ CenarioCaio::CenarioCaio() {
                                ferro),
         "Poste: cúpula (cone)");
     add(std::make_unique<Sphere>(Vector3(19.5f, 6.5f, 27.5f), 0.12f, lampada), "Poste: lâmpada");
+    // Intensidade quente (mais vermelho que azul), da mesma força do spot da
+    // luminária; antes era 0,40 / 0,34 / 0,24 e quase não aparecia de dia.
     lights_.push_back(std::make_unique<PointLight>(Vector3(19.5f, 6.25f, 27.5f),
-                                                   Color(0.40f, 0.34f, 0.24f)));
+                                                   Color(0.90f, 0.77f, 0.54f)));
 }
 
 std::vector<const Light*> CenarioCaio::lightPointers() const {

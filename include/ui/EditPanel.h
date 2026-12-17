@@ -17,7 +17,7 @@ enum class EditTab {
     Scale,   // escala, em torno de um ponto
     Shear,   // cisalhamento, em torno de um ponto
     Mirror,  // espelho: plano por um ponto e uma normal (o próprio objeto ou uma cópia)
-    Color,   // pintura
+    Color,   // pintura: R, G, B digitados (0 a 255)
     Camera,  // Eye, At, Up, d e janela digitados
     Light,   // todas as luzes: intensidade, posição, direção e abertura do spot
     Help     // teclas e mouse
@@ -43,8 +43,7 @@ enum class EditAction {
     FocusField,     // começar a digitar no campo "field" da aba atual
     SetStep,        // trocar o tamanho do passo do movimento
     ResetPosition,  // voltar o objeto para o lugar de origem
-    SetColor,       // pintar o objeto com a cor "colorIndex" da paleta (atalho)
-    SetChannel,     // mudar um canal (R, G ou B) da cor: "channel" recebe "value"
+    ColorApply,     // pintar o objeto com a cor digitada (R, G, B de 0 a 255)
     ResetColor,     // voltar para o material original
     SelectWhole,    // editar o objeto inteiro (todas as peças do grupo)
     SelectPiece,    // editar só a peça clicada
@@ -59,9 +58,6 @@ struct EditClick {
     EditAction action = EditAction::None;
     Vector3 direction;    // Move: (1, 0, 0), (-1, 0, 0), (0, 1, 0), ...
     float step = 0.0f;    // SetStep
-    int colorIndex = -1;  // SetColor
-    int channel = -1;     // SetChannel: 0 = R, 1 = G, 2 = B
-    float value = 0.0f;   // SetChannel: o valor novo, de 0 a 1
     EditTab tab = EditTab::Move;  // SetTab
     int field = -1;       // FocusField: posição do campo na aba
     float factor = 1.0f;  // ScaleUniform
@@ -79,9 +75,8 @@ struct EditPanelState {
     Vector3 offset;        // deslocamento total do objeto
     bool isMirror = false; // o objeto é o espelho de outro
     bool isCopy = false;   // o objeto é uma cópia espelhada criada pela interface
-    Color color;           // a cor das barras R, G, B (a escolhida ou a atual do objeto)
+    Color color;           // a cor da pintura (quando hasOwnColor)
     bool hasOwnColor = false;    // o objeto foi pintado pela interface
-    int colorIndex = -1;   // atalho da paleta igual à cor (-1 = nenhum)
     bool inheritsColor = false;  // espelho pintado com a cor do original
     float step = 0.5f;     // passo atual do movimento
     bool wholeObject = true;  // editando o objeto inteiro (true) ou só a peça (false)
@@ -116,10 +111,9 @@ struct EditPanelState {
 class EditPanel {
 public:
     static const int WIDTH = 260;     // largura do painel, em pixels
-    static const int COLOR_COUNT = 8; // cores da paleta
 
     // Quantos campos de texto tem a aba (Move: 3, Rotate: 7, Scale: 6, Shear: 9,
-    // Mirror: 6, Color: 0, Camera: 14, Help: 0). Na aba Light depende do tipo da
+    // Mirror: 6, Color: 3, Camera: 14, Help: 0). Na aba Light depende do tipo da
     // luz (ambiente: 3, direcional e pontual: 6, spot: 11).
     static int fieldCount(EditTab tab, LightKind kind = LightKind::Spot);
     // Posição do primeiro dos três campos do "ponto fixo" (o ponto em torno do qual
@@ -133,12 +127,6 @@ public:
     // Nome da aba, como aparece no painel.
     static const char* tabName(EditTab tab);
 
-    // Cor i da paleta (0 a COLOR_COUNT - 1) e o nome dela.
-    static Color paletteColor(int i);
-    static const char* paletteName(int i);
-    // Posição de uma cor na paleta, ou -1 se ela não estiver lá.
-    static int paletteIndex(const Color& color);
-
     // Desenha o painel na imagem, a partir da coluna left.
     static void draw(Image& image, int left, const EditPanelState& state);
 
@@ -146,16 +134,9 @@ public:
     // Se cair num botão ou num campo, preenche click e devolve true.
     static bool hit(int x, int y, const EditPanelState& state, EditClick& click);
 
-    // Centro (x, y), dentro do painel, do botão com esse texto (as cores da
-    // paleta usam o nome: "VERMELHO", ...). Devolve false se não houver.
+    // Centro (x, y), dentro do painel, do botão com esse texto. Devolve false se
+    // não houver.
     static bool findButton(const EditPanelState& state, const std::string& label, int& x, int& y);
     // Centro (x, y), dentro do painel, do campo i da aba aberta. false se não houver.
     static bool findField(const EditPanelState& state, int i, int& x, int& y);
-
-    // Barras de cor (R, G, B). sliderValue: o valor (0 a 1) da coluna x do
-    // painel, limitado às pontas da barra (usado ao arrastar o mouse).
-    // sliderPoint: o ponto (x, y) do painel que corresponde ao valor value na
-    // barra do canal channel.
-    static float sliderValue(int x);
-    static void sliderPoint(int channel, float value, int& x, int& y);
 };

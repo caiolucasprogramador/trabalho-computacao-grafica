@@ -12,7 +12,7 @@
 
 // Parte da vila que cabe ao Caio: a casa 72 (direita, x de 23 a 31) com a janela
 // espelhada, o portão de madeira do corredor de entrada (a segunda folha é o
-// espelho da primeira), os caixotes (rotação em y), os vasos (cones), o balde
+// espelho da primeira), os caixotes (rotação em y), o balde
 // caído (rotação por quatérnio), a árvore do quintal e o muro desse lado.
 // Segue as regras do README: primeiro octante, y para cima, chão em y = 1 e
 // nada fora de x e z de 1 a 31.

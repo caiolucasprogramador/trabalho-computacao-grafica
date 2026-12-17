@@ -19,8 +19,9 @@ Display::Display(int width, int height, const char* title) {
 
     // A imagem continua com width x height pixels (a cena é renderizada em
     // 500 x 500); a janela só a MOSTRA maior: o run() estica cada pixel para
-    // caber na janela, sem deformar. Aqui escolhemos o maior tamanho que cabe na
-    // área livre da tela (sem a barra de tarefas), com a mesma proporção.
+    // caber na janela, sem deformar. O tamanho fica no meio do caminho entre o
+    // tamanho da imagem (escala 1) e o maior que cabe na área livre da tela (sem a
+    // barra de tarefas), com a mesma proporção.
     float escala = 1.0f;
     int areaX = 0;
     int areaY = 0;
@@ -32,10 +33,12 @@ Display::Display(int width, int height, const char* title) {
         // Deixa uma folga para a barra de título e as bordas da janela.
         const float escalaX = 0.95f * static_cast<float>(areaLargura) / static_cast<float>(width);
         const float escalaY = 0.88f * static_cast<float>(areaAltura) / static_cast<float>(height);
-        escala = escalaX < escalaY ? escalaX : escalaY;
-        if (escala < 1.0f) {
-            escala = 1.0f;  // nunca menor que o tamanho da imagem
+        float escalaMaxima = escalaX < escalaY ? escalaX : escalaY;
+        if (escalaMaxima < 1.0f) {
+            escalaMaxima = 1.0f;  // nunca menor que o tamanho da imagem
         }
+        // Média entre 1 (o tamanho antigo) e a maior que cabe.
+        escala = (1.0f + escalaMaxima) / 2.0f;
     }
     const int larguraJanela = static_cast<int>(width * escala);
     const int alturaJanela = static_cast<int>(height * escala);

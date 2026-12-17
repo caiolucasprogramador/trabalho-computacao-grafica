@@ -35,6 +35,8 @@ Application::Application(int size) : size_(size) {
     fieldTexts_[static_cast<int>(EditTab::Shear)] = {"0", "0", "0", "0", "0", "0", "", "", ""};
     // Espelho: ponto do plano (vazio = o centro) e a normal (1, 0, 0).
     fieldTexts_[static_cast<int>(EditTab::Mirror)] = {"", "", "", "1", "0", "0"};
+    // Cor: R, G, B de 0 a 255 (no pick, os campos recebem a cor do objeto).
+    fieldTexts_[static_cast<int>(EditTab::Color)] = {"255", "255", "255"};
     // Câmera: 14 campos (Eye, At, Up, d e janela); vazios = mostram a câmera atual.
     fieldTexts_[static_cast<int>(EditTab::Camera)] = std::vector<std::string>(14, "");
     if (scene_.lightCount() > 0) {
@@ -140,16 +142,11 @@ void Application::compose() {
         }
     }
 
-    // 3) Na página LUZES, onde cada luz está na cena.
-    if (tab_ == EditTab::Light) {
-        drawLightMarkers(cena);
-    }
-
-    // 4) A faixa de botões de cima (modos e zoom) e a barra de status de baixo.
+    // 3) A faixa de botões de cima (modos e zoom) e a barra de status de baixo.
     ControlPanel::draw(cena, view_.mode(), hover_);
     drawStatusBar(cena);
 
-    // 5) O quadro: a cena à esquerda e o painel de edição à direita.
+    // 4) O quadro: a cena à esquerda e o painel de edição à direita.
     image_.width = frameWidth();
     image_.height = frameHeight();
     image_.pixels.assign(static_cast<std::size_t>(image_.width) * image_.height * 3, 0);
@@ -195,119 +192,6 @@ void Application::drawStatusBar(Image& cena) const {
     static const unsigned char kAviso[3] = {255, 225, 0};
     PixelFont::drawText(cena, 6, top + 4, PixelFont::toPanelText(statusText()),
                         toast_.empty() ? kTexto : kAviso, 1);
-}
-
-// Pinta o pixel (x, y) da imagem, se ele estiver dentro dela.
-static void pintar(Image& imagem, int x, int y, const unsigned char cor[3]) {
-    if (x < 0 || y < 0 || x >= imagem.width || y >= imagem.height) {
-        return;
-    }
-    const std::size_t i = (static_cast<std::size_t>(y) * imagem.width + x) * 3;
-    imagem.pixels[i] = cor[0];
-    imagem.pixels[i + 1] = cor[1];
-    imagem.pixels[i + 2] = cor[2];
-}
-
-// Reta de (x0, y0) até (x1, y1): anda em passos de 1 pixel na direção que varia
-// mais (o algoritmo DDA). Em cada passo pinta um quadrado de lado 2 * raio + 1
-// (raio 0 = reta fina, raio 1 = reta de 3 pixels).
-static void desenharReta(Image& imagem, float x0, float y0, float x1, float y1, int raio,
-                         const unsigned char cor[3]) {
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    float maior = std::fabs(dx);
-    if (std::fabs(dy) > maior) {
-        maior = std::fabs(dy);
-    }
-    const int passos = static_cast<int>(maior) + 1;
-    for (int k = 0; k <= passos; k++) {
-        const float s = static_cast<float>(k) / static_cast<float>(passos);
-        const int x = static_cast<int>(std::floor(x0 + s * dx));
-        const int y = static_cast<int>(std::floor(y0 + s * dy));
-        for (int a = -raio; a <= raio; a++) {
-            for (int b = -raio; b <= raio; b++) {
-                pintar(imagem, x + a, y + b, cor);
-            }
-        }
-    }
-}
-
-// Anel de raio r em volta de (cx, cy): os pixels cuja distância ao centro fica
-// entre r - espessura e r.
-static void desenharAnel(Image& imagem, int cx, int cy, int r, int espessura,
-                         const unsigned char cor[3]) {
-    for (int y = -r; y <= r; y++) {
-        for (int x = -r; x <= r; x++) {
-            const float d = std::sqrt(static_cast<float>(x * x + y * y));
-            if (d <= r + 0.5f && d >= r - espessura + 0.5f) {
-                pintar(imagem, cx + x, cy + y, cor);
-            }
-        }
-    }
-}
-
-void Application::drawLightMarkers(Image& cena) const {
-    const unsigned char escuro[3] = {20, 20, 25};
-    const unsigned char branco[3] = {255, 255, 255};
-    const unsigned char amarelo[3] = {255, 225, 0};
-    const Camera& camera = view_.camera();
-
-    for (int i = 0; i < scene_.lightCount(); i++) {
-        Vector3 posicao;
-        if (!scene_.lightPosition(i, posicao)) {
-            continue;  // ambiente e direcional não têm lugar na cena
-        }
-        float px = 0.0f;
-        float py = 0.0f;
-        if (!camera.projectPoint(posicao, size_, size_, px, py)) {
-            continue;  // atrás da câmera
-        }
-        const unsigned char* cor = i == light_ ? amarelo : branco;
-
-        // Spot: um traço do centro até onde fica posição + 1,5 * direção.
-        if (scene_.spotLight(i) != nullptr) {
-            const Vector3 ponta = posicao + scene_.spotLight(i)->direction() * 1.5f;
-            float qx = 0.0f;
-            float qy = 0.0f;
-            if (camera.projectPoint(ponta, size_, size_, qx, qy)) {
-                desenharReta(cena, px, py, qx, qy, 1, escuro);  // contorno escuro
-                desenharReta(cena, px, py, qx, qy, 0, cor);     // por cima, fina, na cor
-            }
-        }
-
-        // Fora da imagem (por exemplo, acima da tela): a marca fica na borda e o
-        // nome ganha uma seta indicando o lado.
-        std::string nome = PixelFont::toPanelText(scene_.lightShortName(i));
-        int cx = static_cast<int>(std::floor(px));
-        int cy = static_cast<int>(std::floor(py));
-        if (cy < 0) nome = "^ " + nome;
-        if (cy >= size_) nome = "V " + nome;
-        if (cx < 0) nome = "< " + nome;
-        if (cx >= size_) nome = nome + " >";
-        // Limites: em cima ficam os botões de modo e embaixo a barra de status.
-        const int topo = 30;
-        const int fundo = size_ - 26;
-        const int esquerda = 10;
-        const int direita = size_ - 10;
-        if (cy < topo) cy = topo;
-        if (cy > fundo) cy = fundo;
-        if (cx < esquerda) cx = esquerda;
-        if (cx > direita) cx = direita;
-
-        // Anel: um contorno escuro e, dentro dele, o anel na cor da marca.
-        desenharAnel(cena, cx, cy, 8, 4, escuro);
-        desenharAnel(cena, cx, cy, 7, 2, cor);
-
-        // Nome numa etiqueta escura ao lado (ou à esquerda, se não couber).
-        const int largura = static_cast<int>(nome.size()) * (PixelFont::GLYPH_WIDTH + 1) + 4;
-        int tx = cx + 11;
-        if (tx + largura > size_) {
-            tx = cx - 11 - largura;
-        }
-        const int ty = cy - 5;
-        fillRectangle(cena, tx, ty, tx + largura, ty + 11, escuro);
-        PixelFont::drawText(cena, tx + 2, ty + 2, nome, cor, 1);
-    }
 }
 
 void Application::showToast(const std::string& text) {
@@ -453,10 +337,9 @@ EditPanelState Application::panelState() const {
     state.offset = objeto.totalOffset();
     state.isMirror = objeto.mirrorOriginal() != nullptr;
     state.isCopy = scene_.isCopy(selected_);
-    state.color = chosenColor_;
     state.hasOwnColor = objeto.hasOwnColor();
     if (objeto.hasOwnColor()) {
-        state.colorIndex = EditPanel::paletteIndex(objeto.color());
+        state.color = objeto.color();
     }
     state.inheritsColor = !objeto.hasOwnColor() && objeto.paintMaterial() != nullptr;
 
@@ -574,7 +457,6 @@ void Application::resetScene() {
     lightEdited_ = false;
     moveEdited_ = false;
     focus_ = -1;
-    draggingChannel_ = -1;
     // Os campos de giro, escala, cisalhamento e espelho voltam aos valores iniciais.
     fieldTexts_[static_cast<int>(EditTab::Rotate)] = {"0", "1", "0", "15", "", "", ""};
     fieldTexts_[static_cast<int>(EditTab::Scale)] = {"1", "1", "1", "", "", ""};
@@ -802,13 +684,23 @@ void Application::applyEdit(const EditClick& click) {
         return;
     }
 
-    // Cor: a escolhida passa a ser a das barras (um atalho da paleta ou um canal novo).
-    if (click.action == EditAction::SetColor) {
-        chosenColor_ = EditPanel::paletteColor(click.colorIndex);
-    } else if (click.action == EditAction::SetChannel) {
-        if (click.channel == 0) chosenColor_.r = click.value;
-        if (click.channel == 1) chosenColor_.g = click.value;
-        if (click.channel == 2) chosenColor_.b = click.value;
+    // Cor: os três campos (R, G, B) valem de 0 a 255; o material usa de 0 a 1,
+    // então dividimos por 255 (regra de três: 255 -> 1, 0 -> 0).
+    Color cor(1.0f, 1.0f, 1.0f);
+    if (click.action == EditAction::ColorApply) {
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Color)];
+        float canal[3] = {0.0f, 0.0f, 0.0f};
+        for (int i = 0; i < 3; i++) {
+            if (!parseNumber(f[i], canal[i])) {
+                showToast("COR INVALIDA: DIGITE NUMEROS DE 0 A 255");
+                return;
+            }
+            if (canal[i] < 0.0f || canal[i] > 255.0f) {
+                showToast("CADA CANAL VAI DE 0 A 255");
+                return;
+            }
+        }
+        cor = Color(canal[0] / 255.0f, canal[1] / 255.0f, canal[2] / 255.0f);
     }
 
     // O deslocamento de um Move (botão ou seta) ou de um MoveTo (posição digitada).
@@ -852,9 +744,8 @@ void Application::applyEdit(const EditClick& click) {
             }
         } else if (click.action == EditAction::ResetPosition) {
             objeto.resetPosition();
-        } else if (click.action == EditAction::SetColor ||
-                   click.action == EditAction::SetChannel) {
-            objeto.setColor(chosenColor_);
+        } else if (click.action == EditAction::ColorApply) {
+            objeto.setColor(cor);
         } else if (click.action == EditAction::ResetColor) {
             objeto.resetColor();
         }
@@ -869,10 +760,10 @@ void Application::applyEdit(const EditClick& click) {
                   << d.z << ")\n";
     } else if (click.action == EditAction::ResetPosition) {
         std::cout << "Voltou ao lugar: " << alvo << '\n';
-    } else if (click.action == EditAction::SetColor || click.action == EditAction::SetChannel) {
-        std::cout << "Pintou " << alvo << " de RGB (" << static_cast<int>(chosenColor_.r * 255.0f + 0.5f)
-                  << ", " << static_cast<int>(chosenColor_.g * 255.0f + 0.5f) << ", "
-                  << static_cast<int>(chosenColor_.b * 255.0f + 0.5f) << ")\n";
+    } else if (click.action == EditAction::ColorApply) {
+        const std::vector<std::string>& f = fieldTexts_[static_cast<int>(EditTab::Color)];
+        std::cout << "Pintou " << alvo << " de RGB (" << f[0] << ", " << f[1] << ", " << f[2]
+                  << ")\n";
     } else if (click.action == EditAction::ResetColor) {
         std::cout << "Cor original: " << alvo << '\n';
     }
@@ -892,46 +783,13 @@ void Application::onClick(double mouseX, double mouseY, int windowWidth, int win
     }
 }
 
-void Application::onDrag(double mouseX, double mouseY, int windowWidth, int windowHeight) {
-    int px = 0;
-    int py = 0;
-    if (mouseToPixel(mouseX, mouseY, windowWidth, windowHeight, frameWidth(), frameHeight(), px,
-                     py)) {
-        dragPixel(px, py);
-    }
-}
-
-void Application::dragPixel(int px, int py) {
-    (void)py;  // ao arrastar, só a coluna importa (o mouse pode sair um pouco da barra)
-    if (draggingChannel_ < 0 || selected_ < 0) {
-        return;
-    }
-    EditClick click;
-    click.action = EditAction::SetChannel;
-    click.channel = draggingChannel_;
-    click.value = EditPanel::sliderValue(px - size_);
-
-    // Se o valor não mudou, não precisa renderizar de novo.
-    float atual = chosenColor_.b;
-    if (draggingChannel_ == 0) atual = chosenColor_.r;
-    if (draggingChannel_ == 1) atual = chosenColor_.g;
-    if (click.value == atual && scene_.editable(selected_).hasOwnColor()) {
-        return;
-    }
-    applyEdit(click);
-}
-
 void Application::clickPixel(int px, int py) {
-    draggingChannel_ = -1;
     focus_ = -1;  // clicar fora de um campo fecha a digitação (FocusField abre de novo)
 
     // À direita da cena: painel de edição.
     if (px >= size_) {
         EditClick edit;
         if (EditPanel::hit(px - size_, py, panelState(), edit)) {
-            if (edit.action == EditAction::SetChannel) {
-                draggingChannel_ = edit.channel;  // daqui em diante, arrastar muda essa barra
-            }
             applyEdit(edit);
         }
         return;
@@ -949,15 +807,20 @@ void Application::clickPixel(int px, int py) {
     moveEdited_ = false;
     if (selected_ >= 0) {
         pickLocal_ = scene_.editable(selected_).toLocal(pick_.hit.point);
-        // As barras começam com a cor que o objeto tem no ponto clicado: a
-        // pintura, se houver, ou o kd do material (já com a textura) ali.
+        // Os campos R, G, B começam com a cor que o objeto tem no ponto clicado:
+        // a pintura, se houver, ou o kd do material (já com a textura) ali.
         const EditableObject& objeto = scene_.editable(selected_);
+        Color atual(1.0f, 1.0f, 1.0f);
         if (objeto.hasOwnColor()) {
-            chosenColor_ = objeto.color();
+            atual = objeto.color();
         } else if (pick_.hit.material != nullptr) {
-            const Color kd = pick_.hit.material->diffuseAt(pick_.hit.u, pick_.hit.v);
-            chosenColor_ = Color(limitar(kd.r), limitar(kd.g), limitar(kd.b));
+            atual = pick_.hit.material->diffuseAt(pick_.hit.u, pick_.hit.v);
         }
+        // De 0 a 1 para 0 a 255 (o kd com textura pode passar de 1: limitamos).
+        fieldTexts_[static_cast<int>(EditTab::Color)] = {
+            std::to_string(static_cast<int>(limitar(atual.r) * 255.0f + 0.5f)),
+            std::to_string(static_cast<int>(limitar(atual.g) * 255.0f + 0.5f)),
+            std::to_string(static_cast<int>(limitar(atual.b) * 255.0f + 0.5f))};
     }
     pickText_ = Picker::describe(pick_);
     std::cout << "Pick no pixel (" << px << ", " << py << ")\n" << pickText_ << "\n\n";
@@ -1097,7 +960,7 @@ void Application::applyCurrentTab() {
             // Duas opções: o Enter não adivinha qual delas se quer.
             showToast("USE ESPELHAR O PROPRIO OU CRIAR COPIA");
             return;
-        case EditTab::Color: return;
+        case EditTab::Color: click.action = EditAction::ColorApply; break;
         case EditTab::Help: return;
     }
     applyEdit(click);

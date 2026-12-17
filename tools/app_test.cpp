@@ -226,6 +226,9 @@ int outlinePixels(const Image& image) {
     return count;
 }
 
+// Digita os textos nos campos first, first + 1, ... da aba aberta (definida mais abaixo).
+void typeFields(Application& app, int first, const std::vector<std::string>& texts);
+
 int findName(const Scene& scene, const std::string& text) {
     for (int i = 0; i < static_cast<int>(scene.names().size()); ++i) {
         if (scene.names()[i].find(text) != std::string::npos) {
@@ -274,11 +277,11 @@ void testEditing(const std::string& outDir) {
 
     // Grupos (objeto inteiro).
     check(Scene::groupName("Barril (escala 0,75 x 1,5 x 0,75)") == "Barril" &&
-              Scene::groupName("Barril: aro de cima") == "Barril" &&
+              Scene::groupName("Torneira do muro: bica") == "Torneira do muro" &&
               Scene::groupName("Bujão de gás 2 (translação): topo") == "Bujão de gás 2",
           "groupName corta no ':' e no ' ('");
     const int barrilCorpo = findName(app.scene(), "Barril (escala");
-    check(app.scene().groupOf(barrilCorpo).size() == 3, "o barril inteiro tem 3 peças (corpo e 2 aros)");
+    check(app.scene().groupOf(barrilCorpo).size() == 1, "o barril é uma peça só (sem os aros)");
 
     app.onKey('8');  // planta: x para a direita, z para baixo
     app.frame(none, 0.016f);
@@ -295,7 +298,7 @@ void testEditing(const std::string& outDir) {
     const int barril = app.selectedIndex();
     check(app.panelState().hasSelection && app.panelState().name.find("Barril") != std::string::npos,
           "o painel mostra o objeto do pick");
-    check(app.wholeObject() && app.editedObjects().size() == 3, "por padrão edita o objeto inteiro");
+    check(app.wholeObject() && app.editedObjects().size() == 1, "por padrão edita o objeto inteiro");
     check(outlinePixels(app.frame(none, 0.016f)) > 20, "o barril ganha o contorno amarelo");
 
     clickButton(app, "1.0");
@@ -307,7 +310,7 @@ void testEditing(const std::string& outDir) {
     for (int i : app.scene().groupOf(barril)) {
         aros = aros && near(app.scene().editable(i).offset().x, 2.0f);
     }
-    check(aros, "os aros andam junto com o corpo");
+    check(aros, "todas as peças do objeto andam juntas");
     app.onKey('X');
     app.onKey('x');
     app.onKey('Z');
@@ -325,32 +328,45 @@ void testEditing(const std::string& outDir) {
     check(clickAt(12.9f, 16.2f).find("Barril") != std::string::npos,
           "o pick acha o barril no lugar novo (x + 2)");
     check(clickAt(10.9f, 16.2f).find("Barril") == std::string::npos,
-          "no lugar antigo não há mais barril (nem os aros)");
+          "no lugar antigo não há mais barril");
 
     clickAt(12.9f, 16.2f);
     clickButton(app, "VOLTAR AO LUGAR");
     check(near(app.scene().editable(barril).offset().length(), 0.0f), "VOLTAR AO LUGAR zera o deslocamento");
 
-    // Só a peça: o corpo anda e os aros ficam.
-    clickAt(10.9f, 16.2f);
+    // Só a peça: o poste tem 4 peças (haste, braço, cúpula e lâmpada). Visto de
+    // cima, o clique acerta a cúpula; só ela anda e as outras ficam.
+    clickAt(19.5f, 27.5f);
+    check(app.selectedName().find("Poste") != std::string::npos, "seleciona o poste");
+    const int peca = app.selectedIndex();
+    const std::vector<int> poste = app.scene().groupOf(peca);
     clickButton(app, "SÓ ESTA PEÇA");
     check(!app.wholeObject() && app.editedObjects().size() == 1, "SÓ ESTA PEÇA edita uma peça");
     clickButton(app, "Y+");
-    const int aro = findName(app.scene(), "Barril: aro de cima");
-    check(near(app.scene().editable(app.selectedIndex()).offset().y, 1.0f) &&
-              near(app.scene().editable(aro).offset().y, 0.0f),
+    int outra = -1;
+    for (int i : poste) {
+        if (i != peca) outra = i;
+    }
+    check(poste.size() == 4u && near(app.scene().editable(peca).offset().y, 1.0f) &&
+              outra >= 0 && near(app.scene().editable(outra).offset().y, 0.0f),
           "só a peça clicada se move");
     clickButton(app, "VOLTAR AO LUGAR");
-    clickButton(app, "INTEIRO (3 PEÇAS)");
+    clickButton(app, "INTEIRO (4 PEÇAS)");
     check(app.wholeObject(), "volta a editar o objeto inteiro");
     app.frame(none, 0.016f);
     app.frame(none, 0.016f);
 
-    // Cor: vermelho no barril inteiro.
+    // Cor: R, G, B digitados (0 a 255). Vermelho no barril.
     clickAt(10.9f, 16.2f);
-    clickButton(app, "VERMELHO");
-    check(app.scene().editable(barril).hasOwnColor() && app.panelState().colorIndex == 0,
-          "o quadradinho vermelho pinta o barril");
+    clickButton(app, "COR");
+    check(app.tab() == EditTab::Color && app.panelState().fieldText.size() == 3u,
+          "a aba COR tem só os 3 campos R, G, B");
+    typeFields(app, 0, {"255", "0", "0"});
+    app.onKey('\n');
+    const Color vermelho = app.scene().editable(barril).color();
+    check(app.scene().editable(barril).hasOwnColor() && near(vermelho.r, 1.0f) &&
+              near(vermelho.g, 0.0f) && near(vermelho.b, 0.0f),
+          "Enter pinta o barril de RGB (255, 0, 0)");
     app.frame(none, 0.016f);
     const Image& painted = app.frame(none, 0.016f);
     const int bx = static_cast<int>(250 + (10.9f - 16.0f) * scale);
@@ -361,47 +377,22 @@ void testEditing(const std::string& outDir) {
     if (!outDir.empty()) {
         painted.savePpm(outDir + "/app_barril_vermelho.ppm");
     }
-    check(near(app.chosenColor().r, 0.85f) && near(app.chosenColor().g, 0.12f),
-          "o atalho VERMELHO também põe as barras na cor dele");
 
-    // Cor livre pelas barras R, G, B: clicar num ponto da barra muda aquele canal.
-    auto clickSlider = [&](int channel, float value) {
-        int x = 0;
-        int y = 0;
-        EditPanel::sliderPoint(channel, value, x, y);
-        app.clickPixel(500 + x, y);
-    };
-    clickSlider(0, 1.0f);
-    clickSlider(1, 0.0f);
-    clickSlider(2, 0.5f);
+    // Qualquer cor: 255, 0, 128 pelo botão APLICAR COR.
+    typeFields(app, 0, {"255", "0", "128"});
+    clickButton(app, "APLICAR COR");
     const Color livre = app.scene().editable(barril).color();
-    check(near(livre.r, 1.0f) && near(livre.g, 0.0f) && near(livre.b, 0.5f, 0.01f),
-          "as barras pintam o barril de RGB (255, 0, 128)");
-    check(app.panelState().colorIndex == -1 && app.panelState().hasOwnColor,
-          "uma cor fora da paleta funciona (nenhum atalho fica marcado)");
-    bool todasAsPecas = true;
-    for (int i : app.scene().groupOf(barril)) {
-        const Color c = app.scene().editable(i).color();
-        todasAsPecas = todasAsPecas && near(c.r, 1.0f) && near(c.b, 0.5f, 0.01f);
-    }
-    check(todasAsPecas, "a cor vai para todas as peças do barril");
-
-    // Arrastar: o clique começa na barra G e o mouse anda para a direita.
-    int gx = 0;
-    int gy = 0;
-    EditPanel::sliderPoint(1, 0.6f, gx, gy);
-    clickSlider(1, 0.2f);
-    app.dragPixel(500 + gx, gy + 7);  // um pouco abaixo da barra ainda vale
-    check(near(app.chosenColor().g, 0.6f, 0.01f) &&
-              near(app.scene().editable(barril).color().g, 0.6f, 0.01f),
-          "arrastar na barra G muda o verde para 0,6");
-    app.dragPixel(500 + EditPanel::WIDTH - 1, gy);
-    check(near(app.chosenColor().g, 1.0f), "arrastar além da ponta fica em 255");
-    app.clickPixel(250, 495);  // clique fora do painel termina o arrasto
-    app.dragPixel(500 + gx, gy);
-    check(near(app.chosenColor().g, 1.0f), "sem clique na barra, arrastar não muda nada");
+    check(near(livre.r, 1.0f) && near(livre.g, 0.0f) && near(livre.b, 128.0f / 255.0f, 0.01f),
+          "APLICAR COR pinta o barril de RGB (255, 0, 128)");
+    typeFields(app, 0, {"300"});
+    app.onKey('\n');
+    check(app.statusText().find("0 A 255") != std::string::npos &&
+              near(app.scene().editable(barril).color().b, 128.0f / 255.0f, 0.01f),
+          "um canal acima de 255 é recusado (a cor não muda)");
 
     clickAt(10.9f, 16.2f);
+    check(app.panelState().fieldText.size() == 3u && app.panelState().fieldText[2] == "128",
+          "no pick, os campos mostram a pintura do objeto");
     app.frame(none, 0.016f);
     const Image& livreImg = app.frame(none, 0.016f);
     if (!outDir.empty()) {
@@ -411,10 +402,11 @@ void testEditing(const std::string& outDir) {
     clickButton(app, "COR ORIGINAL");
     check(!app.scene().editable(barril).hasOwnColor(), "COR ORIGINAL tira a pintura");
 
-    // Sem pintura, as barras começam com a cor do material no ponto clicado.
-    clickAt(12.4f, 18.8f);  // a bola é vermelha (plástico, sem textura)
-    check(app.selectedName() == "Bola" && app.chosenColor().r > 0.5f && app.chosenColor().g < 0.3f,
-          "as barras começam com a cor da bola (vermelha)");
+    // Sem pintura, os campos começam com a cor do material no ponto clicado.
+    clickAt(12.4f, 18.8f);  // a bola é vermelha (plástico, sem textura): kd = (0,9; 0,12; 0,1)
+    check(app.selectedName() == "Bola" && app.panelState().fieldText[0] == "230" &&
+              app.panelState().fieldText[1] == "31",
+          "os campos começam com a cor da bola (230, 31, 26)");
     clickAt(10.9f, 16.2f);
 
     clickButton(app, "DESMARCAR");
@@ -424,7 +416,7 @@ void testEditing(const std::string& outDir) {
 
     // Espelho: mover o original move o espelho, refletido no plano z = 20,05.
     Scene& scene = app.scene();
-    const int janela = findName(scene, "janela da esquerda (moldura)");
+    const int janela = findName(scene, "Casa 72: janela da esquerda");
     const int espelho = findName(scene, "janela da direita (espelho da esquerda)");
     check(janela >= 0 && espelho >= 0, "acha a janela e o espelho dela");
     if (janela >= 0 && espelho >= 0) {
@@ -434,10 +426,10 @@ void testEditing(const std::string& outDir) {
         Vector3 d = scene.editable(espelho).totalOffset();
         check(near(d.x, -1.0f) && near(d.y, 0.5f) && near(d.z, -1.0f),
               "original anda (-1; 0,5; 1) => espelho anda (-1; 0,5; -1): só z se inverte");
-        scene.editable(janela).setColor(EditPanel::paletteColor(4));
+        scene.editable(janela).setColor(Color(0.15f, 0.35f, 0.90f));
         check(scene.editable(espelho).paintMaterial() == scene.editable(janela).paintMaterial(),
               "o espelho fica com a cor do original");
-        scene.editable(espelho).setColor(EditPanel::paletteColor(1));
+        scene.editable(espelho).setColor(Color(0.95f, 0.50f, 0.10f));
         check(scene.editable(espelho).paintMaterial() != scene.editable(janela).paintMaterial(),
               "mas pode ter cor própria");
         scene.editable(espelho).move(Vector3(0.0f, 0.0f, 0.5f));
@@ -935,7 +927,9 @@ void testTransforms(const std::string& outDir) {
         clickButton(app, "Y+");
         clickButton(app, "MOVER");
         clickButton(app, "X+");
-        clickButton(app, "VERMELHO");
+        clickButton(app, "COR");
+        typeFields(app, 0, {"255", "0", "0"});
+        app.onKey('\n');
         app.scene().editable(0).move(Vector3(1, 2, 3));
         app.scene().editable(0).applyLinear(Matrix4::scale(Vector3(2, 2, 2)), Vector3(0, 0, 0));
         app.scene().editable(5).setColor(Color(1, 0, 0));
@@ -1042,37 +1036,6 @@ void testNewPanel(const std::string& outDir) {
     const MoveInput none;
     const float PI = 3.14159265f;
 
-    // ------------------------------------------- projectPoint (o contrário do generateRay)
-    {
-        Window janela;
-        janela.xmin = -1.0f;
-        janela.xmax = 1.5f;
-        janela.ymin = -1.0f;
-        janela.ymax = 0.8f;
-        Camera camera(Vector3(3.0f, 4.0f, 20.0f), Vector3(12.0f, 2.0f, 5.0f),
-                      Vector3(0.0f, 1.0f, 0.0f), 1.5f, janela);
-        const char* nomes[3] = {"perspectiva", "ortográfica", "oblíqua"};
-        for (int modo = 0; modo < 3; ++modo) {
-            if (modo == 1) camera.setProjection(Projection::Orthographic);
-            if (modo == 2) camera.setCabinet();
-            bool volta = true;
-            const int pixels[3][2] = {{0, 0}, {123, 456}, {499, 250}};
-            for (int k = 0; k < 3; ++k) {
-                const Ray raio = camera.generateRay(pixels[k][0], pixels[k][1], 500, 500);
-                const Vector3 ponto = raio.origin + raio.direction * 7.0f;
-                float px = 0.0f, py = 0.0f;
-                if (!camera.projectPoint(ponto, 500, 500, px, py) ||
-                    !near(px, pixels[k][0] + 0.5f, 1e-2f) || !near(py, pixels[k][1] + 0.5f, 1e-2f)) {
-                    volta = false;
-                }
-            }
-            float px = 0.0f, py = 0.0f;
-            const bool atras = !camera.projectPoint(Vector3(-6.0f, 6.0f, 35.0f), 500, 500, px, py);
-            check(volta && atras, std::string("projectPoint desfaz o generateRay (") + nomes[modo] +
-                                      ") e recusa ponto atrás da câmera");
-        }
-    }
-
     // ---------------------------------------------------------------- câmera
     {
         Application app(500);
@@ -1129,9 +1092,9 @@ void testNewPanel(const std::string& outDir) {
         app.onKey('8');
         app.frame(none, 0.016f);
         clickButton(app, "LUZES");
-        check(app.tab() == EditTab::Light && app.panelState().lightShortNames.size() == 5u &&
-                  app.scene().lightCount() == 5,
-              "a página LUZES mostra as 5 luzes (sem precisar clicar nelas)");
+        check(app.tab() == EditTab::Light && app.panelState().lightShortNames.size() == 4u &&
+                  app.scene().lightCount() == 4,
+              "a página LUZES mostra as 4 luzes (sem precisar clicar nelas)");
         int spot = -1, dir = -1, pont = -1;
         for (int i = 0; i < app.scene().lightCount(); ++i) {
             if (app.scene().lightKind(i) == LightKind::Spot) spot = i;
@@ -1146,43 +1109,6 @@ void testNewPanel(const std::string& outDir) {
         check(todasDescritas && app.scene().lightName(dir) == "SOL" &&
                   app.scene().lightName(spot) == "LUMINÁRIA",
               "cada luz diz o que é no cenário (SOL, LUMINÁRIA...)");
-        Vector3 lugar;
-        check(app.scene().lightPosition(spot, lugar) && near(lugar.x, 16.6f) &&
-                  !app.scene().lightPosition(dir, lugar),
-              "o spot tem posição; a direcional não");
-
-        // As marcas das luzes só aparecem na página LUZES.
-        clickButton(app, app.scene().lightShortName(spot));
-        app.frame(none, 0.016f);
-        const Image comMarcas = app.frame(none, 0.016f);
-        clickButton(app, "AJUDA");
-        const Image semMarcas = app.frame(none, 0.016f);
-        float mx = 0.0f, my = 0.0f;
-        const bool naTela = app.view().camera().projectPoint(lugar, 500, 500, mx, my) &&
-                            mx >= 0.0f && my >= 0.0f && mx < 500.0f && my < 500.0f;
-        bool anelAmarelo = false;
-        if (naTela) {
-            // O anel amarelo (raio 7) em volta do lugar do spot.
-            for (int dy = -8; dy <= 8; ++dy) {
-                for (int dx = -8; dx <= 8; ++dx) {
-                    const int x = static_cast<int>(mx) + dx;
-                    const int y = static_cast<int>(my) + dy;
-                    if (x < 0 || y < 0 || x >= 500 || y >= 500) continue;
-                    const std::size_t i = (static_cast<std::size_t>(y) * comMarcas.width + x) * 3;
-                    if (comMarcas.pixels[i] == 255 && comMarcas.pixels[i + 1] == 225 &&
-                        comMarcas.pixels[i + 2] == 0) {
-                        anelAmarelo = true;
-                    }
-                }
-            }
-        }
-        check(naTela && anelAmarelo && comMarcas.pixels != semMarcas.pixels,
-              "na página LUZES o spot escolhido ganha um anel amarelo na cena");
-        if (!outDir.empty()) {
-            comMarcas.savePpm(outDir + "/app_luzes_marcas.ppm");
-        }
-        clickButton(app, "LUZES");
-
         clickButton(app, app.scene().lightShortName(spot));
         check(app.selectedLight() == spot && app.panelState().fieldText.size() == 11u,
               "o spot tem 11 campos (R G B, posição, direção, ângulo interno e externo)");
@@ -1240,7 +1166,7 @@ void testNewPanel(const std::string& outDir) {
 
         clickButton(app, "LUZES ORIGINAIS");
         check(near(app.scene().spotLight(spot)->intensity().r, 0.90f) &&
-                  near(app.scene().pointLight(pont)->position().x, 15.0f) &&
+                  near(app.scene().pointLight(pont)->position().x, 19.5f) &&
                   near(app.scene().spotLight(spot)->outerCutoff(), 0.85f, 1e-5f),
               "LUZES ORIGINAIS devolve os valores do começo");
         typeFields(app, 0, {"3"});

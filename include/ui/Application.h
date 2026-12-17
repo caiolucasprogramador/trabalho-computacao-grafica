@@ -28,7 +28,6 @@ public:
     const Image& frame(const MoveInput& input, float seconds) override;
     void onKey(char key) override;
     void onClick(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
-    void onDrag(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
     void onLook(double dx, double dy) override;
     void onScroll(double amount) override;
     void onHover(double mouseX, double mouseY, int windowWidth, int windowHeight) override;
@@ -38,9 +37,6 @@ public:
     // Clique já em pixel do quadro: botão do painel de cima, pick da cena ou
     // botão do painel de edição (à direita da cena).
     void clickPixel(int px, int py);
-    // Arrasto já em pixel do quadro: se o clique começou numa barra de cor,
-    // o valor dela acompanha o mouse.
-    void dragPixel(int px, int py);
     // Mouse já em pixel do quadro, sem botão apertado: destaca o botão de cima sob o mouse
     // e mostra na barra de status o que ele faz.
     void hoverPixel(int px, int py);
@@ -103,8 +99,6 @@ public:
     // do objeto inteiro, ou só a peça clicada. Vazio se nada estiver selecionado.
     std::vector<int> editedObjects() const;
     bool wholeObject() const { return wholeObject_; }
-    // A cor das barras R, G, B.
-    const Color& chosenColor() const { return chosenColor_; }
 
 private:
     // Monta o quadro: cena + contorno do selecionado + painéis.
@@ -136,9 +130,6 @@ private:
     void applyCurrentTab();
     // Escurece a faixa de baixo da cena e escreve nela o statusText().
     void drawStatusBar(Image& cena) const;
-    // Na página LUZES: um círculo com o nome em cima de cada luz que tem posição
-    // (e, no spot, um traço para onde ele aponta).
-    void drawLightMarkers(Image& cena) const;
     // Mostra uma mensagem na barra de status por alguns segundos.
     void showToast(const std::string& text);
 
@@ -174,7 +165,6 @@ private:
     Vector3 pickLocal_;     // ponto clicado, no espaço do objeto original (ver EditableObject::toLocal)
     float moveStep_ = 0.5f;
     bool wholeObject_ = true;  // editar o objeto inteiro (true) ou só a peça (false)
-    Color chosenColor_;        // a cor das barras R, G, B
     // Abas do painel de edição e os campos de texto de cada uma.
     EditTab tab_ = EditTab::Move;
     EditTab objectTab_ = EditTab::Move;  // a última aba do objeto (o botão OBJETO volta para ela)
@@ -185,5 +175,4 @@ private:
     int focus_ = -1;           // campo em que se digita (-1 = nenhum)
     bool fresh_ = false;       // o campo acabou de ser aberto: a primeira tecla troca o texto
     bool moveEdited_ = false;  // a posição digitada (aba Mover) vale no lugar da posição atual
-    int draggingChannel_ = -1; // barra que está sendo arrastada (0 = R, 1 = G, 2 = B; -1 = nenhuma)
 };

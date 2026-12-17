@@ -167,7 +167,7 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
   > **Aviso para o Caio:** a biblioteca Dear ImGui talvez ajude bastante aqui, porque já traz botões e painéis prontos. Não sabemos se o professor permite, então confirme com ele antes e decida se quer usar.
 
 - [x] Movimento do observador com W A S D, Q e E (2)
-- [x] Cenário: casa 72 (direita, janela por espelho), portão (espelho), caixotes (rotação em y), vasos, balde (quatérnio), árvore e o muro desse lado
+- [x] Cenário: casa 72 (direita, janela por espelho), portão (espelho), caixotes (rotação em y), balde (quatérnio), árvore e o muro desse lado
 
 ## Regras do cenário
 
@@ -184,11 +184,11 @@ Cada tarefa de código recebeu um peso: 1 (fácil), 2 (média) ou 3 (difícil). 
 
 ## Texturas
 
-Fotos do [ambientCG](https://ambientcg.com) (licença CC0, uso livre), convertidas para PPM. Nas fotos de relevo (pedras, telhas, zinco, tábuas), a oclusão ambiente e o mapa de normais do próprio pacote foram "assados" na cor, porque o ray casting não usa mapa de normais.
+Fotos do [ambientCG](https://ambientcg.com) (licença CC0, uso livre), convertidas para PPM. Nas fotos de relevo (telhas, zinco, tábuas), a oclusão ambiente e o mapa de normais do próprio pacote foram "assados" na cor, porque o ray casting não usa mapa de normais.
 
 | Arquivo | Foto | Onde |
 |---|---|---|
-| `pavingstones.ppm` | PavingStones054 (cor menos saturada) | chão |
+| `pavingstones.ppm` | PavingStones054 (cor menos saturada) | não é mais usada: o chão ficou com uma cor lisa, para simplificar o cenário |
 | `claytiles.ppm` | RoofingTiles014A | telhado das casas 14 e 71 |
 | `corrugated.ppm` | CorrugatedSteel005 | telhado da casa 72 |
 | `corrugated_light.ppm` | CorrugatedSteel003 | telhado da casa 23 |
@@ -216,7 +216,7 @@ Também dá para gravar a imagem sem abrir a janela: `./build/vila_do_chaves ren
 
 À esquerda fica a imagem do ray casting (500 x 500), com a faixa de botões das projeções e do zoom em cima. À direita fica o painel de edição.
 
-A janela abre no maior tamanho que cabe na tela (centralizada, com a mesma proporção) e pode ser redimensionada. A **resolução continua 500 x 500**: a cena é calculada com 500 x 500 raios e cada pixel só é mostrado maior (`glPixelZoom`). Os cliques são convertidos de volta para o pixel da imagem.
+A janela abre maior que a imagem (no meio do caminho entre 500 x 500 e o maior tamanho que cabe na tela, centralizada, com a mesma proporção) e pode ser redimensionada. A **resolução continua 500 x 500**: a cena é calculada com 500 x 500 raios e cada pixel só é mostrado maior (`glPixelZoom`). Os cliques são convertidos de volta para o pixel da imagem.
 
 | Ação | Como |
 |---|---|
@@ -236,12 +236,12 @@ A janela abre no maior tamanho que cabe na tela (centralizada, com a mesma propo
 | Cisalhar | aba CISALHAR: seis fatores (XY, XZ, YX, YZ, ZX, ZY); por exemplo XY = 0,5 faz x ganhar 0,5 · y, inclinando o objeto. Convenção: a **primeira letra é a coordenada que muda** e a **segunda é a coordenada de que ela depende** (`x' = x + XY·y + XZ·z`, `y' = y + YX·x + YZ·z`, `z' = z + ZX·x + ZY·y`; o XY fica na linha x, coluna y da matriz). Também tem o ponto fixo. Fatores que deixam a matriz sem inversa são recusados |
 | Espelhar | aba ESPELHO: digite um ponto `P0` do plano (vazio = o centro do objeto) e a normal `N` (ou PLANO NO PONTO CLICADO, que usa o ponto e a normal do pick). ESPELHAR O PRÓPRIO OBJETO leva o objeto para o outro lado do plano (`P' = P - 2((P - P0)·N)N`, com `N` unitária); CRIAR CÓPIA ESPELHADA cria um objeto novo ("Cópia espelhada 1: ...") que segue o original (se ele anda, a cópia anda refletida) e pode ser editado como os outros. O RESET apaga as cópias |
 | Câmera | página CÂMERA: os campos mostram a câmera atual; digite **Eye**, **At**, **Up** (um vetor, não um ponto), **d** (distância focal) e a **janela** (xmin, xmax, ymin, ymax) e aperte Enter (ou APLICAR CÂMERA). O painel mostra a base `u, v, w`. Up paralelo a Eye - At, Eye = At, d <= 0 ou janela invertida são recusados |
-| Luzes | página LUZES: um botão por luz, com o que ela é no cenário: AMB (ambiente), SOL (direcional), PÁTIO (pontual: lâmpada invisível no alto do pátio, y = 11), LUMIN. (spot: a luminária de cone nas casas 14 e 71) e POSTE (pontual: a lâmpada do poste, ao lado da casa 72). Nessa página, cada luz com posição aparece na cena com um círculo e o nome (amarelo = a escolhida; o spot ganha um traço para onde aponta), usando `Camera::projectPoint`, o caminho contrário do `generateRay`. Para cada uma: intensidade R, G, B (0 apaga), posição (pontual e spot), direção (direcional: do ponto até a luz; spot: para onde aponta) e, no spot, o ângulo interno e o externo em graus (luz cheia dentro do interno, enfraquecendo até o externo). Mexer na posição ou na direção move as sombras. LUZES ORIGINAIS (ou o RESET) volta ao começo |
+| Luzes | página LUZES: um botão por luz, com o que ela é no cenário: AMB (ambiente), SOL (direcional), LUMIN. (spot: a luminária de cone nas casas 14 e 71) e POSTE (pontual: a lâmpada do poste, ao lado da casa 72). O painel também diz, por escrito, o que a luz escolhida é no cenário. Para cada uma: intensidade R, G, B (0 apaga), posição (pontual e spot), direção (direcional: do ponto até a luz; spot: para onde aponta) e, no spot, o ângulo interno e o externo em graus (luz cheia dentro do interno, enfraquecendo até o externo). Mexer na posição ou na direção move as sombras. LUZES ORIGINAIS (ou o RESET) volta ao começo |
 | Digitar num campo | clique no campo; dígitos, `.` (ou `,`) e `-` entram, Backspace apaga, Tab vai ao próximo campo, Enter aplica e Esc cancela (nesse momento as teclas de comando e W A S D ficam desligadas) |
 | Voltar ao lugar | botão VOLTAR AO LUGAR (desfaz posição, giro, escala e cisalhamento) |
 | Tela cheia | tecla F ou F11 (de novo para voltar): a imagem cresce sem esticar, com faixas pretas nas sobras, e o mouse continua acertando os botões e o pick |
 | Resetar a cena | botão RESET (último da faixa de cima) ou tecla R: todas as peças voltam ao lugar, sem giro, escala nem cisalhamento, e com a cor original; as cópias espelhadas somem e as luzes voltam ao começo; a câmera e a seleção ficam |
-| Cor | barras R, G e B (0 a 255): clique ou arraste; a cor vale na hora. Os quadradinhos são atalhos; COR ORIGINAL volta ao material. Ao selecionar, as barras começam com a cor do objeto no ponto clicado |
+| Cor | aba COR: digite quanto de R, G e B (de 0 a 255) e aperte Enter ou APLICAR COR (o material usa de 0 a 1: cada valor é dividido por 255). COR ORIGINAL volta ao material. Ao selecionar, os campos começam com a cor do objeto no ponto clicado |
 | Fechar | Esc |
 
 As transformações se acumulam e valem para o objeto inteiro (todas as peças giram, escalam ou cisalham em torno do centro do conjunto). O giro, a escala e o cisalhamento são aplicados no raio, não nos vértices: o raio volta ao espaço do objeto pela matriz inversa e a normal usa a inversa transposta, a mesma ideia do `TransformedObject`. Um espelho (os do Caio) continua seguindo só a translação do original; já a cópia espelhada criada pela interface segue tudo (posição, giro, escala, cisalhamento e cor), porque ela é o próprio original visto através da matriz de reflexão (um `TransformedObject` em volta do `EditableObject` do original).

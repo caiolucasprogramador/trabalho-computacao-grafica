@@ -6,7 +6,6 @@
 #include "objects/Cylinder.h"
 #include "objects/Mesh.h"
 #include "objects/Sphere.h"
-#include "scene/DoorNumber.h"
 #include "scene/TexturePath.h"
 #include "transform/Matrix4.h"
 #include "transform/TransformedObject.h"
@@ -83,7 +82,6 @@ void CenarioIuri::build() {
     // ------------------------------------------------------------ texturas
     Texture* reboco = addTexture(new ImageTexture(texturePath("plaster.ppm")));
     Texture* tabuas = addTexture(new ImageTexture(texturePath("planks.ppm")));
-    Texture* tijolos = addTexture(new ImageTexture(texturePath("bricks.ppm")));
     Texture* concreto = addTexture(new ImageTexture(texturePath("concrete.ppm")));
     Texture* zinco = addTexture(new ImageTexture(texturePath("corrugated_light.ppm")));
 
@@ -97,7 +95,6 @@ void CenarioIuri::build() {
     // a mesma imagem vira parede vinho ou amarela só mudando a cor.
     const Material* paredeVinho = addMaterial(matteMaterial(Color(0.62f, 0.16f, 0.14f), reboco));
     const Material* paredeAmarela = addMaterial(matteMaterial(Color(1.0f, 0.84f, 0.32f), reboco));
-    const Material* tijolo = addMaterial(matteMaterial(Color(1.0f, 1.0f, 1.0f), tijolos));
     const Material* cimento = addMaterial(matteMaterial(Color(1.25f, 1.25f, 1.25f), concreto));
     const Material* agua = addMaterial(plasticMaterial(Color(0.10f, 0.14f, 0.18f), nullptr));
     const Material* porta = addMaterial(woodMaterial(Color(1.0f, 1.0f, 1.0f), tabuas));
@@ -105,7 +102,6 @@ void CenarioIuri::build() {
     const Material* vidro = addMaterial(plasticMaterial(Color(0.25f, 0.35f, 0.42f), nullptr));
     const Material* bola = addMaterial(plasticMaterial(Color(0.90f, 0.12f, 0.10f), nullptr));
     const Material* ferro = addMaterial(metalMaterial(Color(0.75f, 0.75f, 0.78f), nullptr));
-    const Material* tinta = addMaterial(matteMaterial(Color(0.95f, 0.95f, 0.90f), nullptr));
     // Telha de zinco: cor da textura e um brilho médio (não é madeira nem metal polido).
     const Material* telhaZinco = addMaterial(Material(Color(1.0f, 1.0f, 1.0f),
                                                       Color(1.0f, 1.0f, 1.0f),
@@ -122,21 +118,11 @@ void CenarioIuri::build() {
     add(porta23, "Casa 23: porta");
     porta23->addBox(Vector3(6.8f, 5.0f, 10.0f), Vector3(8.1f, 7.4f, 10.1f), 1.3f, 2.4f);
 
-    // O número 23 pintado de branco na porta (5 mm à frente da madeira).
-    // A porta está virada para +z: a direita de quem olha é +x.
-    Mesh* numero = new Mesh(tinta);
-    add(numero, "Casa 23: número da porta");
-    addDoorNumber(*numero, "23", Vector3(7.45f, 6.85f, 10.105f), Vector3(1.0f, 0.0f, 0.0f), 0.28f);
-
-    // Janela do andar de cima: moldura com uma cruz de madeira e o vidro.
-    Mesh* moldura = new Mesh(porta);
-    add(moldura, "Casa 23: janela (moldura)");
-    moldura->addBox(Vector3(2.6f, 6.0f, 10.0f), Vector3(4.4f, 7.6f, 10.08f), 1.8f, 1.6f);
-    moldura->addBox(Vector3(3.47f, 6.15f, 10.1f), Vector3(3.53f, 7.45f, 10.13f), 1.0f, 1.0f);
-    moldura->addBox(Vector3(2.75f, 6.77f, 10.1f), Vector3(4.25f, 6.83f, 10.13f), 1.0f, 1.0f);
+    // Janela do andar de cima: só o vidro, uma placa fina (3 cm) colada na
+    // parede da frente (z = 10).
     Mesh* vidroJanela = new Mesh(vidro);
-    add(vidroJanela, "Casa 23: janela (vidro)");
-    vidroJanela->addBox(Vector3(2.75f, 6.15f, 10.08f), Vector3(4.25f, 7.45f, 10.1f), 1.0f, 1.0f);
+    add(vidroJanela, "Casa 23: janela");
+    vidroJanela->addBox(Vector3(2.6f, 6.0f, 10.0f), Vector3(4.4f, 7.6f, 10.03f), 1.0f, 1.0f);
 
     // Telhado de zinco, um pouco inclinado para a frente: 9,55 no fundo e 9,15
     // na frente. As ondas da textura correm "morro abaixo" (direção a -> d).
@@ -156,16 +142,6 @@ void CenarioIuri::build() {
     muro->addBox(Vector3(6.0f, 1.0f, 10.0f), Vector3(6.3f, 7.0f, 24.3f), 3.0f, 3.0f);
     muro->addBox(Vector3(1.0f, 1.0f, 24.0f), Vector3(6.0f, 7.0f, 24.3f), 3.0f, 3.0f);
 
-    // Reboco caído mostrando os tijolos: dois retângulos colados na face do
-    // muro que dá para o pátio (x = 6,3, normal +x; olhando de frente, a
-    // direita é -z). Dois pedaços para o buraco não ficar retinho.
-    Mesh* buraco = new Mesh(tijolo);
-    add(buraco, "Muro amarelo: tijolos aparecendo");
-    buraco->addRectangle(Vector3(6.31f, 2.2f, 22.4f), Vector3(6.31f, 2.2f, 20.6f),
-                         Vector3(6.31f, 3.4f, 20.6f), Vector3(6.31f, 3.4f, 22.4f), 1.6f, 0.8f);
-    buraco->addRectangle(Vector3(6.31f, 3.4f, 22.0f), Vector3(6.31f, 3.4f, 21.0f),
-                         Vector3(6.31f, 3.8f, 21.0f), Vector3(6.31f, 3.8f, 22.0f), 1.6f, 0.8f);
-
     // Torneira: um cano que sobe junto do muro e uma bica inclinada.
     // O cilindro aceita um eixo qualquer, então a bica é só outro cilindro.
     add(new Cylinder(Vector3(6.42f, 1.0f, 23.4f), Vector3(0.0f, 1.0f, 0.0f), 1.25f, 0.04f, ferro),
@@ -183,21 +159,9 @@ void CenarioIuri::build() {
     add(bacia, "Tanque: água");
     bacia->addRectangle(Vector3(9.35f, 2.102f, 10.25f), Vector3(10.65f, 2.102f, 10.25f),
                         Vector3(10.65f, 2.102f, 9.15f), Vector3(9.35f, 2.102f, 9.15f), 1.0f, 1.0f);
-    // Duas torneiras saindo da parede da casa 14 (z = 9): um cano para a frente
-    // e uma bica para baixo.
-    float torneirasX[2] = {9.7f, 10.3f};
-    for (int i = 0; i < 2; i++) {
-        float x = torneirasX[i];
-        std::string numero = std::to_string(i + 1);
-        add(new Cylinder(Vector3(x, 2.75f, 9.0f), Vector3(0.0f, 0.0f, 1.0f), 0.4f, 0.035f, ferro),
-            "Tanque: torneira " + numero);
-        add(new Cylinder(Vector3(x, 2.75f, 9.38f), Vector3(0.0f, -1.0f, 0.0f), 0.2f, 0.03f, ferro),
-            "Tanque: bica " + numero);
-    }
 
     // ------------------------------------------------------------ barril (ESCALA)
-    // O modelo é o cilindro "padrão": base na origem, eixo y, altura 1 e raio 1,
-    // com dois aros de ferro um pouco mais largos (raio 1,035).
+    // O modelo é o cilindro "padrão": base na origem, eixo y, altura 1 e raio 1.
     // Depois a matriz de escala estica o modelo:
     //     S = escala(0,75; 1,5; 0,75)  -> raio 0,75 e altura 1,5
     // e a translação leva o barril para o lugar dele no pátio:
@@ -206,16 +170,10 @@ void CenarioIuri::build() {
     // testa o cilindro padrão e traz o ponto e a normal de volta.
     Object* corpo = addModel(new Cylinder(Vector3(0.0f, 0.0f, 0.0f), Vector3(0.0f, 1.0f, 0.0f),
                                           1.0f, 1.0f, barril));
-    Object* aroDeBaixo = addModel(new Cylinder(Vector3(0.0f, 0.15f, 0.0f), Vector3(0.0f, 1.0f, 0.0f),
-                                               0.07f, 1.035f, ferro));
-    Object* aroDeCima = addModel(new Cylinder(Vector3(0.0f, 0.78f, 0.0f), Vector3(0.0f, 1.0f, 0.0f),
-                                              0.07f, 1.035f, ferro));
     Matrix4 escala = Matrix4::scale(Vector3(0.75f, 1.5f, 0.75f));
     Matrix4 lugar = Matrix4::translation(Vector3(10.9f, 1.0f, 16.2f));
     Matrix4 barrilNoMundo = lugar * escala;
     add(new TransformedObject(*corpo, barrilNoMundo), "Barril (escala 0,75 x 1,5 x 0,75)");
-    add(new TransformedObject(*aroDeBaixo, barrilNoMundo), "Barril: aro de baixo");
-    add(new TransformedObject(*aroDeCima, barrilNoMundo), "Barril: aro de cima");
 
     // ------------------------------------------------------------ bola
     // Encostada no chão: o centro fica um raio acima de y = 1.

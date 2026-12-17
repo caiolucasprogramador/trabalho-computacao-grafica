@@ -10,7 +10,7 @@
 // Parte da vila que cabe ao Iuri: o lado esquerdo do pátio (x de 1 a 9).
 //   - Casa 23: o sobrado vinho do fundo, com a porta no andar de cima
 //     (a escada que sobe até ela é do Arthur) e telhado de zinco;
-//   - o muro amarelo em L, com tijolos aparecendo no reboco e uma torneira;
+//   - o muro amarelo em L, com uma torneira;
 //   - o tanque de lavar roupa, encostado na casa 14;
 //   - o barril (feito com ESCALA: um cilindro de raio 1 e altura 1 esticado)
 //     e a bola.

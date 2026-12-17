@@ -85,9 +85,6 @@ public:
     const std::string& lightShortName(int i) const { return lightShortNames_[i]; }
     // O que a luz é no cenário e onde ela fica (uma frase; pode ser vazia).
     const std::string& lightAbout(int i) const { return lightAbouts_[i]; }
-    // Onde a luz fica, para marcá-la na imagem: false se ela não tem posição
-    // (ambiente e direcional).
-    bool lightPosition(int i, Vector3& position) const;
     // A luz i do tipo pedido, ou nullptr se ela for de outro tipo.
     AmbientLight* ambientLight(int i);
     DirectionalLight* directionalLight(int i);

@@ -50,18 +50,6 @@ void addLightsForBounds(std::vector<std::unique_ptr<Light>>& lights,
     lights.push_back(std::make_unique<DirectionalLight>(
         Vector3(1.0f, 2.0f, 1.0f), Color(0.25f, 0.28f, 0.32f)));
 }
-
-// Moldura de janela (com uma cruz de madeira) na frente de uma parede virada
-// para +z. (x0, y0) e (x1, y1) são os cantos da moldura; z é a face da parede.
-void addWindowFrame(Mesh& mesh, float x0, float y0, float x1, float y1, float z) {
-    const float xMeio = (x0 + x1) * 0.5f;
-    const float yMeio = (y0 + y1) * 0.5f;
-    mesh.addBox(Vector3(x0, y0, z), Vector3(x1, y1, z + 0.1f), x1 - x0, y1 - y0);
-    mesh.addBox(Vector3(xMeio - 0.03f, y0 + 0.15f, z + 0.12f),
-                Vector3(xMeio + 0.03f, y1 - 0.15f, z + 0.15f), 1.0f, 1.0f);
-    mesh.addBox(Vector3(x0 + 0.15f, yMeio - 0.03f, z + 0.12f),
-                Vector3(x1 - 0.15f, yMeio + 0.03f, z + 0.15f), 1.0f, 1.0f);
-}
 }  // namespace
 
 void CenarioArthur::add(std::unique_ptr<Object> object, const std::string& name) {
@@ -75,7 +63,6 @@ CenarioArthur::CenarioArthur() {
         textures_.push_back(std::make_unique<ImageTexture>(texturePath(file)));
         return textures_.back().get();
     };
-    const Texture* pedras = loadTexture("pavingstones.ppm");
     const Texture* reboco = loadTexture("plaster.ppm");
     const Texture* tabuas = loadTexture("planks.ppm");
     const Texture* telhas = loadTexture("claytiles.ppm");
@@ -88,7 +75,7 @@ CenarioArthur::CenarioArthur() {
         materials_.push_back(std::make_unique<Material>(material));
         return materials_.back().get();
     };
-    const Material* chao = keep(matteMaterial(Color(1.1f, 1.1f, 1.15f), pedras));
+    const Material* chao = keep(matteMaterial(Color(0.62f, 0.60f, 0.56f), nullptr));  // cinza, sem textura
     const Material* laranja = keep(matteMaterial(Color(1.0f, 0.62f, 0.28f), reboco));
     const Material* vinho = keep(matteMaterial(Color(0.60f, 0.15f, 0.13f), reboco));
     const Material* amarelo = keep(matteMaterial(Color(1.0f, 0.84f, 0.32f), reboco));
@@ -107,13 +94,13 @@ CenarioArthur::CenarioArthur() {
     // Em L: o pátio (x de 6 a 31) e o corredor de entrada (x de 1 a 6, na frente
     // do muro amarelo, que vai até o portão). Atrás do muro amarelo é "fora" da vila.
     // Cada retângulo, visto de cima: a = frente-esquerda, b = frente-direita,
-    // c = fundo-direita, d = fundo-esquerda. A foto das pedras se repete a cada 5 unidades.
+    // c = fundo-direita, d = fundo-esquerda. É uma cor lisa (sem textura).
     auto floor = std::make_unique<Mesh>(chao);
     floor->addRectangle({6.0f, 1.0f, 31.0f}, {31.0f, 1.0f, 31.0f}, {31.0f, 1.0f, 1.0f},
                         {6.0f, 1.0f, 1.0f}, 5.0f, 5.0f);
     floor->addRectangle({1.0f, 1.0f, 31.0f}, {6.0f, 1.0f, 31.0f}, {6.0f, 1.0f, 24.0f},
                         {1.0f, 1.0f, 24.0f}, 5.0f, 5.0f);
-    add(std::move(floor), "Chão de pedras do pátio");
+    add(std::move(floor), "Chão do pátio");
 
     // ---------------------------------------------------------------- casa 14
     auto casa14 = std::make_unique<Mesh>(laranja);
@@ -127,17 +114,11 @@ CenarioArthur::CenarioArthur() {
     auto porta14 = std::make_unique<Mesh>(madeira);
     porta14->addBox({13.2f, 1.0f, 9.0f}, {14.5f, 3.5f, 9.12f}, 1.3f, 2.5f);
     add(std::move(porta14), "Casa 14: porta");
-    // Número pintado na porta, 5 mm à frente dela (porta virada para +z).
-    auto numero14 = std::make_unique<Mesh>(tinta);
-    addDoorNumber(*numero14, "14", {13.85f, 2.95f, 9.125f}, {1.0f, 0.0f, 0.0f}, 0.28f);
-    add(std::move(numero14), "Casa 14: número da porta");
 
-    auto janela14 = std::make_unique<Mesh>(madeira);
-    addWindowFrame(*janela14, 10.2f, 2.8f, 12.2f, 4.4f, 9.0f);
-    add(std::move(janela14), "Casa 14: janela (moldura)");
+    // Janela: só o vidro, uma placa fina (3 cm) colada na parede (z = 9).
     auto vidro14 = std::make_unique<Mesh>(vidro);
-    vidro14->addBox({10.35f, 2.95f, 9.1f}, {12.05f, 4.25f, 9.12f}, 1.0f, 1.0f);
-    add(std::move(vidro14), "Casa 14: janela (vidro)");
+    vidro14->addBox({10.2f, 2.8f, 9.0f}, {12.2f, 4.4f, 9.03f}, 1.0f, 1.0f);
+    add(std::move(vidro14), "Casa 14: janela");
 
     // ---------------------------------------------------------------- casa 71
     auto casa71 = std::make_unique<Mesh>(amarelo);
@@ -151,16 +132,16 @@ CenarioArthur::CenarioArthur() {
     auto porta71 = std::make_unique<Mesh>(madeira);
     porta71->addBox({17.3f, 1.0f, 8.4f}, {18.4f, 3.4f, 8.52f}, 1.1f, 2.4f);
     add(std::move(porta71), "Casa 71: porta");
+    // O número 71 pintado na porta (o único que ficou: a casa da Bruxa do 71),
+    // 5 mm à frente dela (porta virada para +z).
     auto numero71 = std::make_unique<Mesh>(tinta);
     addDoorNumber(*numero71, "71", {17.85f, 2.85f, 8.525f}, {1.0f, 0.0f, 0.0f}, 0.28f);
     add(std::move(numero71), "Casa 71: número da porta");
 
-    auto janela71 = std::make_unique<Mesh>(madeira);
-    addWindowFrame(*janela71, 19.6f, 2.8f, 21.6f, 4.4f, 8.4f);
-    add(std::move(janela71), "Casa 71: janela (moldura)");
+    // Janela: só o vidro, colado na parede (z = 8,4).
     auto vidro71 = std::make_unique<Mesh>(vidro);
-    vidro71->addBox({19.75f, 2.95f, 8.5f}, {21.45f, 4.25f, 8.52f}, 1.0f, 1.0f);
-    add(std::move(vidro71), "Casa 71: janela (vidro)");
+    vidro71->addBox({19.6f, 2.8f, 8.4f}, {21.6f, 4.4f, 8.43f}, 1.0f, 1.0f);
+    add(std::move(vidro71), "Casa 71: janela");
 
     // ---------------------------------------------------------------- telhado
     // Uma água só, caindo para a frente. Visto de cima: a = frente-esquerda,
@@ -264,10 +245,6 @@ CenarioArthur::CenarioArthur() {
     // (o vetor é a direção do ponto ATÉ a luz).
     lights_.push_back(std::make_unique<DirectionalLight>(Vector3(-0.3f, 1.0f, 0.75f),
                                                          Color(0.58f, 0.55f, 0.50f)));
-    // Pontual: uma luz alta sobre o meio do pátio; ilumina as paredes dos dois
-    // lados (o muro amarelo e a frente da casa 72), que o sol pega pouco.
-    lights_.push_back(std::make_unique<PointLight>(Vector3(15.0f, 11.0f, 19.0f),
-                                                   Color(0.36f, 0.36f, 0.38f)));
     // Spot: a luminária, apontando para baixo e para a frente (portas 14 e 71).
     lights_.push_back(std::make_unique<SpotLight>(Vector3(16.6f, 4.75f, 9.75f),
                                                   Vector3(0.0f, -1.0f, 0.55f), 0.5f, 0.85f,
